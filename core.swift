@@ -122,8 +122,18 @@ let undoBySwitchMargin: Float = 4.5
         return (el, text)
     }
 
+    private static let selectedKeyboardFilter: CFDictionary = [
+        kTISPropertyInputSourceCategory as String: kTISCategoryKeyboardInputSource as String,
+        kTISPropertyInputSourceIsSelected as String: true
+    ] as CFDictionary
+
+    /// Queries the selected keyboard input source via TISCreateInputSourceList instead of
+    /// TISCopyCurrentKeyboardInputSource(): HIToolbox's TSMCurrentKeyboardInputSourceRefCreate ->
+    /// isCopyInputSourceHistory leaks a <TSMInputSource> on layout changes (macOS 13, 26, 27)
+    /// and is ~25x slower on the key-tap hot path.
     static func currentID() -> String? {
-        guard let s = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+        guard let list = TISCreateInputSourceList(selectedKeyboardFilter, false)?.takeRetainedValue() as? [TISInputSource],
+              let s = list.first,
               let p = TISGetInputSourceProperty(s, kTISPropertyInputSourceID) else { return nil }
         return Unmanaged<CFString>.fromOpaque(p).takeUnretainedValue() as String
     }

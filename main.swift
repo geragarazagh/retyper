@@ -90,8 +90,9 @@ private weak var tapCore: Core?
     }
 
     @objc func sourceChanged() {
-        trace("notification: current \(Core.currentID() ?? "-")")
-        guard let c = core.index(of: Core.currentID()) else { core.cur = nil; return }
+        let id = Core.currentID()
+        trace("notification: current \(id ?? "-")")
+        guard let c = core.index(of: id) else { core.cur = nil; return }
         if c != core.cur { core.switched(to: c, nil) }
     }
 
