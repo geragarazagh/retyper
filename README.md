@@ -17,3 +17,5 @@ brew install geragarazagh/tap/retyper
 ```
 
 Or download [`Retyper.dmg`](https://github.com/geragarazagh/retyper/releases/latest/download/Retyper.dmg).
+
+With no window, set from the command line: [Retyper CLI](https://github.com/geragarazagh/retyper-cli).
