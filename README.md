@@ -8,7 +8,7 @@ Keyboard layout fixer for Mac. A word typed in the wrong layout is retyped in th
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/scene-after.webp"><img src="docs/scene-after-light.webp" width="830" alt="The same Spotlight after Space: Retyper has retyped the word as qwerty and switched to the English layout"></picture>
 
-Apple silicon, macOS 13 or later.
+Apple silicon.
 
 ## Install
 

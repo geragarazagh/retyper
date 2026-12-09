@@ -2,7 +2,7 @@
 name: retyper
 description: "Fixes text typed in the wrong keyboard layout (en/ru/uk) and manages Retyper's Exceptions list via retyper-cli. Use when converting mistyped layout strings like ghbdtn, updating words Retyper should skip, or customizing Retyper."
 license: MIT
-compatibility: "macOS 13 or later (Apple Silicon) with Retyper installed (brew install geragarazagh/tap/retyper or /Applications/Retyper.app)."
+compatibility: "Apple silicon Mac with Retyper installed (brew install geragarazagh/tap/retyper or /Applications/Retyper.app)."
 ---
 
 # Retyper
