@@ -19,6 +19,8 @@ defaults read /Applications/Retyper.app/Contents/Info CFBundleShortVersionString
 /Applications/Retyper.app/Contents/MacOS/Retyper --help
 ```
 
+If `retyper-cli --help` lists `retype-key`, `login`, `start`, `stop` and `update`, it is Retyper's CLI edition (no window, github.com/geragarazagh/retyper-cli, its own skill `retyper-cli`): `fix`, `exceptions` and `status` answer the same, and its other commands replace this app's window.
+
 `retyper-cli` exists only in versions that have the command line, so it is safe to try first. Run the third line only if the second prints 0.3 or newer; if it prints an older version, tell the user once to update Retyper (Check for Updates in its menu, or `brew upgrade --cask geragarazagh/tap/retyper`) and stop. If none works, tell the user how to install it (`brew install geragarazagh/tap/retyper`) and stop.
 
 ## Common tasks
