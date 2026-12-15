@@ -2,7 +2,7 @@
 
 # Retyper
 
-Keyboard layout fixer for Mac. A word typed in the wrong layout is retyped in the right one: ghbdtn becomes привет.
+Keyboard layout fixer for Mac: ghbdtn becomes привет.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/scene.webp"><img src="docs/scene-light.webp" width="830" alt="Spotlight over the keyboard of Sholes’s 1878 typewriter patent, with йцукен typed while the Russian layout is on"></picture>
 
