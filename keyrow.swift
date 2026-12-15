@@ -82,9 +82,12 @@ import Carbon.HIToolbox
     func set(_ k: ManualKey) { core.manualKey = k; ManualKey.current = k; refresh() }
 
     @objc func picked() {
-        guard let tag = popup.selectedItem?.tag else { return }
+        // «Press keys now» picked again: still recording (its tag -4 would otherwise be saved as a modifier).
+        guard let tag = popup.selectedItem?.tag, tag != -4 else { return }
+        // Another item picked while a key was being recorded: that item wins, not the next shortcut pressed anywhere.
+        core.recording = nil
         switch tag {
-        case -1: break
+        case -1: refresh()
         case -2: record()
         case -3: set(ManualKey(key: -2, mods: 0))
         default: set(ManualKey(key: -1, mods: tag))
