@@ -21,11 +21,11 @@ defaults read /Applications/Retyper.app/Contents/Info CFBundleShortVersionString
 
 If `retyper-cli --help` lists `retype-key`, `login`, `start`, `stop` and `update`, it is Retyper's CLI edition (no window, github.com/geragarazagh/retyper-cli, its own skill `retyper-cli`): `fix`, `exceptions` and `status` answer the same, and its other commands replace this app's window.
 
-`retyper-cli` exists only in versions that have the command line, so it is safe to try first. Run the third line only if the second prints 0.3 or newer; if it prints an older version, tell the user once to update Retyper (Check for Updates in its menu, or `brew upgrade --cask geragarazagh/tap/retyper`) and stop. If none works, tell the user how to install it (`brew install geragarazagh/tap/retyper`) and stop.
+`retyper-cli` exists only in versions that have the command line, so it is safe to try first. Run the third line only if the second prints 0.3 or newer; if it prints an older version, tell the user once to update Retyper (Check for Updates… in its window, shown when the app is opened again, or `brew upgrade --cask geragarazagh/tap/retyper`) and stop. If none works, tell the user how to install it (`brew install geragarazagh/tap/retyper`) and stop.
 
 ## Common tasks
 
-1. **Fix mistyped layout text** (auto-detects or forces `--from`/`--to` using installed macOS layouts):
+1. **Fix mistyped layout text** (auto-detects, or converts outright when both `--from` and `--to` are given; `--from` alone only says which layout the text was typed in, `--to` alone is ignored):
    ```sh
    retyper-cli fix "ghbdtn vbh"
    retyper-cli fix --from en --to ru "ghbdtn"

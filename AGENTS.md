@@ -1,17 +1,18 @@
 # AGENTS.md — Retyper
 
-Offline macOS keyboard-layout fixer (`ghbdtn` → `привет`, `en`/`ru`/`uk`) in plain Swift + AppKit + Carbon TIS. No Xcode project; `./build` compiles directly with `swiftc`.
+Local macOS keyboard-layout fixer (no text leaves the Mac; `ghbdtn` → `привет`, `en`/`ru`/`uk`) in plain Swift + AppKit + Carbon TIS. No Xcode project; `./build` compiles directly with `swiftc`.
 
 A windowless edition with the same function, every setting a `retyper-cli` command and silent updates, is a separate repo (geragarazagh/retyper-cli, a copy of this source with window.swift, keyrow.swift and exceptions.swift cut out); a fix to core, detect, manual, cycle or tty goes into both.
 
 ## Architecture
 
 - `main.swift` — entry point, session `CGEventTap`, input-source observers, calls `runRetyperCLI`.
-- `cli.swift` — `retyper-cli` (`fix`, `exceptions list|add|remove`, `status`, `--version`, `--help`) with `answersForItself()` guard.
+- `cli.swift` — `retyper-cli` (`fix`, `exceptions list|add|remove`, `status`, `--version`, `--help`) with the `retyperAnswersForItself()` guard.
 - `detect.swift` — 100k-word frequency + character n-gram `Detector`, `Layout` (`UCKeyTranslate`), structural code/URL/flag guards, back-sweep.
 - `core.swift` — keystroke ring buffer (80 keys in RAM only), auto-fix replacement via `CGEventTapPostEvent`, `Exceptions` file (`~/Library/Application Support/Retyper/Exceptions.txt`, auto-reloaded on mtime change).
-- `manual.swift`, `cycle.swift` — forced Retype key (`⌥⌥`) and 3-language cycle (`en → ru → uk → en`), AX selection fallback.
+- `manual.swift`, `cycle.swift` — forced Retype key (default `⌥⌥`, changed in the window) and cycle through the installed languages (the other script's best reading first, then the rest by score, then back as typed), AX selection fallback.
 - `tty.swift` — terminal password-prompt (`ECHO` off + `ICANON` on) and busy-tty guard across macOS terminals.
+- `updates.swift` — Sparkle 2.10.1 updater (daily check, installs only on a click).
 - `exceptions.swift`, `keyrow.swift`, `window.swift` — Settings & Exceptions UI.
 - `data/{en,ru,uk}.{words,ngram}` — language models packed with LZFSE into `Contents/Resources/data/`.
 
@@ -22,6 +23,6 @@ A windowless edition with the same function, every setting a `retyper-cli` comma
 
 ## Invariants
 
-- **Privacy**: never logs keystrokes or writes anything outside `Exceptions.txt`; skips Secure Input and terminal password prompts.
+- **Privacy**: never logs keystrokes; keeps only `Exceptions.txt` and its defaults (`com.geragaraza.sourcekey`); where an app gives no selection through Accessibility it copies it with ⌘C and puts the clipboard back; skips Secure Input and terminal password prompts.
 - **Bundle ID**: stays `com.geragaraza.sourcekey` (historical name) so macOS preserves Accessibility grants across updates.
 - **Customizing locally**: edit source, run `./build`, replace `/Applications/Retyper.app`. Ad-hoc re-signing requires re-granting Accessibility.
