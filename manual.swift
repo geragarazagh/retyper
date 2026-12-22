@@ -161,6 +161,7 @@ extension Core {
         // A shortcut since the last word or our last change (⌘A, ⌘V, ⌥←, a click in a menu): neither is what the caret
         // touches any more, so neither is stepped (its Backspaces went to the selection or the pasted text, 2026-12-15).
         if comboAt != nil { reset("shortcut before the Retype key") }
+        dropCaps()
         // 1. Our last change (an automatic fix, a retype by the language key or by this key, or this key's way back),
         //    nothing typed since: the next step of the cycle.
         if let p = pending ?? again, p.start + p.count <= items.count { step(p, proxy); return }

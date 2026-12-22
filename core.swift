@@ -47,6 +47,7 @@ struct Action {
     var margin: Float = 0   // log10 odds the fix won by
     var steps: [Int] = []   // the Retype key's cycle over the span (cycle.swift), built at its first press
     var at = -1             // index in steps of the layout the span shows now; -1: as typed
+    var caps = false        // a Caps Lock slip (caps.swift): `orig` still has the capitals, for ⌘Z
 }
 
 /// After an automatic fix, switching back undoes it only when the fix was a close call. A clear one («ghbdtn» →
@@ -69,6 +70,7 @@ let undoBySwitchMargin: Float = 4.5
     var comboAt: CFTimeInterval?    // a key with ⌘ ⌃ or ⌥ came last: maybe the language key
     var expectID: String?           // the layout we selected ourselves
     var rewriteUntil: CFTimeInterval = 0
+    var capsOffUntil: CFTimeInterval = 0    // Caps Lock was switched off a moment ago (caps.swift)
     var exceptions = Exceptions()
     let source: CGEventSource? = {
         let s = CGEventSource(stateID: .privateState)
@@ -336,7 +338,10 @@ let undoBySwitchMargin: Float = 4.5
             comboAt = now; return false
         }
         if comboAt != nil { comboAt = nil; reset("shortcut") }
-        let key = Key(UInt16(code), f.contains(.maskShift), f.contains(.maskAlphaShift))
+        // A key already pressed when Caps Lock was switched off still says it is on: it is meant without.
+        let late = now < capsOffUntil && f.contains(.maskAlphaShift)
+        if late { event.flags.remove(.maskAlphaShift) }
+        let key = Key(UInt16(code), f.contains(.maskShift), f.contains(.maskAlphaShift) && !late)
 
         switch code {
         case kVK_Delete:
@@ -408,6 +413,10 @@ let undoBySwitchMargin: Float = 4.5
             while i > runStart, items[i - 1].boundary != nil { i -= 1 }
         }
         let ctx = Detector.Context(prevScreen: prevScreen, prevRun: prevRun, lastCyrillic: lastCyr)
+        if let slip = d.capsSlip(keys, typed: cur, ctx) {
+            retypeCaps(slip.keys, from: ws, in: slip.target, typed: typed, ch, event, proxy)
+            return true
+        }
         var v = d.decide(keys, typed: cur, ctx)
         // Latin ↔ Cyrillic first; Russian ↔ Ukrainian only when that finds nothing (as measured, «Detector» in the card).
         if !isWrong(v) { v = d.decide(keys, typed: cur, ctx, cyrillicPair: true) }
@@ -433,6 +442,34 @@ let undoBySwitchMargin: Float = 4.5
         return true
     }
 
+    /// Caps Lock was on by accident (caps.swift): the word as it was meant, Caps Lock off, then the boundary key.
+    private func retypeCaps(_ keys: [Key], from ws: Int, in target: Int, typed: String, _ ch: Character, _ event: CGEvent, _ proxy: CGEventTapProxy) {
+        let orig = Array(items[ws...]), from = orig[0].layout
+        trace("Caps Lock slip «\(typed)»")
+        select(target)
+        replace(from: ws, with: keys.map { Item(key: $0, layout: target, boundary: nil) }, typeIn: target, proxy)
+        capsOffUntil = CACurrentMediaTime() + 1; rewriteUntil = capsOffUntil
+        let copy = event.copy()
+        copy?.setIntegerValueField(.eventSourceUserData, value: ownMarker)
+        copy?.tapPostEvent(proxy)
+        items.append(Item(key: Key(UInt16(event.getIntegerValueField(.keyboardEventKeycode)), false), layout: target, boundary: ch))
+        if ch == " " { pending = Action(start: ws, count: orig.count, orig: orig, origLayout: from, auto: true, typed: typed, caps: true) }
+        runStart = items.count
+        trim()
+        DispatchQueue.main.async { capsLockOff() }   // not in the tap: it asks the system
+    }
+
+    /// The person goes on from a Caps Lock slip with the language key or the Retype key: the capitals are no part of
+    /// that any more, only ⌘Z brings them back.
+    func dropCaps() {
+        guard pending?.caps == true else { return }
+        pending!.orig = pending!.orig.map { var x = $0; x.key.caps = false; return x }
+        pending!.typed = pending!.typed.lowercased()
+        pending!.caps = false
+        // Typed in the right layout, only the capitals were wrong: nothing for a way back to teach.
+        if items.indices.contains(pending!.start), items[pending!.start].layout == pending!.origLayout { pending!.auto = false }
+    }
+
     private func isWrong(_ v: Verdict) -> Bool { if case .wrong = v { return true }; return false }
 
     /// ⌘Z right after an automatic fix: the word goes back as typed, with its layout, and is remembered.
@@ -442,7 +479,7 @@ let undoBySwitchMargin: Float = 4.5
         let back = tail.map { var x = $0; x.layout = p.origLayout; return x }
         select(p.origLayout)
         replace(from: p.start, with: p.orig + back, typeIn: p.origLayout, proxy)
-        exceptions.add(p.typed)
+        if !p.caps { exceptions.add(p.typed) }   // the word itself was right: «привет» is no exception
         pending = nil; settled = true; runStart = items.count
         trace("⌘Z undo, remembered «\(p.typed)»")
         return true
@@ -490,6 +527,7 @@ let undoBySwitchMargin: Float = 4.5
     /// typed = undo), or the last word is retyped, or a selection converted.
     func follow(_ new: Int, from old: Int?, _ proxy: CGEventTapProxy?) {
         guard let d = detector, cur == new else { return }
+        dropCaps()
         defer { runStart = items.count }
         if settled { settled = false; trace("settled: only switch"); return }
 
