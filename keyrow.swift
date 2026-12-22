@@ -79,7 +79,7 @@ import Carbon.HIToolbox
         var link = ""
         if !listening {
             caption.stringValue = L("Nothing is fixed until macOS allows it:")
-            link = L("Open Accessibility Settings…"); helpURL = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+            link = L("Open System Settings…"); helpURL = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
         } else if langs.count < 2 {
             caption.stringValue = L("A second keyboard is needed: English, Russian, Ukrainian.")
             link = L("Open Keyboard Settings…"); helpURL = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
