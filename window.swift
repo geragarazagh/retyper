@@ -28,17 +28,25 @@ func startInBackgroundIfAtLogin() {
 // one show its window and exits. Whether a window came up is looked at, not guessed from its files: the CLI edition has
 // none, a copy whose bundle was moved can't be opened, a hung one shows nothing. Such a copy is quit and this one goes on.
 func handOverToRunningCopy() {
+    // An app opened as one is launchd's child; a command run in a terminal is the shell's.
+    func launched(_ pid: pid_t) -> Bool {
+        var i = proc_bsdinfo()
+        return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &i, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0 && i.pbi_ppid == 1
+    }
     let me = ProcessInfo.processInfo.processIdentifier
     let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
-        .filter { $0.processIdentifier != me && !$0.isTerminated && kill($0.processIdentifier, 0) == 0 }
+        .filter { $0.processIdentifier != me && !$0.isTerminated && kill($0.processIdentifier, 0) == 0 && launched($0.processIdentifier) }
     guard !others.isEmpty else { return }
     if CommandLine.arguments.contains("--background") { exit(0) }   // nobody opened it: the one that runs is enough
+    let mine = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     func shows(_ pid: pid_t) -> Bool {   // an ordinary window on screen; owner and layer need no permission
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         return list.contains { ($0[kCGWindowOwnerPID as String] as? pid_t) == pid && ($0[kCGWindowLayer as String] as? Int) == 0 }
     }
     for running in others {
-        if let path = running.bundleURL?.path {
+        // An older one is not shown to somebody who has just opened the newer.
+        let its = running.bundleURL.flatMap { Bundle(url: $0) }?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? mine
+        if let path = running.bundleURL?.path, mine.compare(its, options: .numeric) != .orderedDescending {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
             p.arguments = [path]
