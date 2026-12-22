@@ -24,26 +24,35 @@ func startInBackgroundIfAtLogin() {
     exit(0)
 }
 
-// A second copy (the binary run by its path, the app in another folder) would fix every word a second time: it shows the running
-// one's window, opened by the running one's own path, and exits. The CLI edition has no window to show, and a copy whose
-// bundle was moved or deleted cannot be opened: then nothing happened at every opening, so that copy is quit instead.
+// A second copy (the binary run by its path, the app in another folder) would fix every word a second time: it has the running
+// one show its window and exits. Whether a window came up is looked at, not guessed from its files: the CLI edition has
+// none, a copy whose bundle was moved can't be opened, a hung one shows nothing. Such a copy is quit and this one goes on.
 func handOverToRunningCopy() {
     let me = ProcessInfo.processInfo.processIdentifier
-    guard let running = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
-        .first(where: { $0.processIdentifier != me && !$0.isTerminated && kill($0.processIdentifier, 0) == 0 }) else { return }
-    let feed = running.bundleURL.flatMap { NSDictionary(contentsOf: $0.appendingPathComponent("Contents/Info.plist"))?["SUFeedURL"] as? String }
-    if let url = running.bundleURL, let feed, !feed.contains("-cli/") {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        p.arguments = [url.path]
-        if (try? p.run()) != nil {
-            p.waitUntilExit()
-            if p.terminationStatus == 0 { exit(0) }
-        }
+    let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+        .filter { $0.processIdentifier != me && !$0.isTerminated && kill($0.processIdentifier, 0) == 0 }
+    guard !others.isEmpty else { return }
+    if CommandLine.arguments.contains("--background") { exit(0) }   // nobody opened it: the one that runs is enough
+    func shows(_ pid: pid_t) -> Bool {   // an ordinary window on screen; owner and layer need no permission
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.contains { ($0[kCGWindowOwnerPID as String] as? pid_t) == pid && ($0[kCGWindowLayer as String] as? Int) == 0 }
     }
-    running.terminate()
-    for _ in 0..<50 where kill(running.processIdentifier, 0) == 0 { usleep(100_000) }
-    if kill(running.processIdentifier, 0) == 0 { running.forceTerminate() }
+    for running in others {
+        if let path = running.bundleURL?.path {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            p.arguments = [path]
+            p.standardError = FileHandle.nullDevice
+            if (try? p.run()) != nil {
+                p.waitUntilExit()
+                for _ in 0..<30 where p.terminationStatus == 0 { if shows(running.processIdentifier) { exit(0) }; usleep(100_000) }
+            }
+        }
+        running.terminate()
+        for _ in 0..<50 where kill(running.processIdentifier, 0) == 0 { usleep(100_000) }
+        if kill(running.processIdentifier, 0) == 0 { running.forceTerminate() }
+        for _ in 0..<20 where kill(running.processIdentifier, 0) == 0 { usleep(100_000) }
+    }
 }
 
 // The interface is in English only (2026-11-15; ru and uk from 2026-11-08 to then): L() returns its English key.
