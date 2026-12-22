@@ -146,7 +146,7 @@ let proxy = CGEventTapProxy(bitPattern: 1)!
     test("⌘V, then Globe at once", "ghbdtnPASTED") { type("ghbdtn"); cmd(kVK_ANSI_V); globe(RU) }
     test("⌥Space, then ⌥⌫ with ⌥ still held", "hello ") { type("hello ghbdtn"); lang(RU) { key(kVK_Delete, .maskAlternate) } }
     test("⌥Space held down", "привет") { type("ghbdtn"); lang(RU) { for _ in 0..<5 { key(kVK_Space, .maskAlternate, rep: true) } } }
-    test("Tab, then ⌫ in the next field", "x") { type("John\t"); Sim.text = ""; key(kVK_Delete); type("x"); opt2(); if Sim.text == "ч" { Sim.text = "x" } }
+    test("Tab, then ⌫ in the next field", "привет") { type("John\t"); Sim.text = ""; key(kVK_Delete); type("ghbdtn"); opt2() }
     test("⌫ over a line's end forgets the line above", "John\nпривет") { type("John\n"); Sim.text = "John\n\t"; key(kVK_Delete); type("ghbdtn"); opt2() }
     test("another Space", "ghbdtn") { type("ghbdtn"); core.reset("another Space"); globe(RU) }
     // Layouts changed by macOS, not by the person.
@@ -162,12 +162,15 @@ let proxy = CGEventTapProxy(bitPattern: 1)!
     test("an address completed, the Retype key", "н") { Sim.completion = "outube.com"; type("y"); opt2() }
     // A busy app: keys come while it is asked.
     test("typed on before a busy app answers", "приветпр") { type("ghbdtn"); opt2(wait: false); type("gh", wait: false); drain() }
-    test("typed on with a Space", "привет пр") { type("ghbdtn"); opt2(wait: false); type(" gh", wait: false); drain(); if Sim.text == "привет gh" { Sim.text = "привет пр" } }
+    test("typed on with a Space", "привет пр") { type("ghbdtn"); opt2(wait: false); type(" gh", wait: false); drain() }
     test("two presses over a busy app are one", "привет") { type("ghbdtn"); opt2(wait: false); opt2(wait: false); drain() }
     test("a selection typed over meanwhile", "x") { Sim.text = "ghbdtn"; Sim.selected = 6; opt2(wait: false); type("x", wait: false); drain() }
+    test("a selection, then a click elsewhere", "ghbdtn") { Sim.text = "ghbdtn"; Sim.selected = 6; opt2(wait: false); Sim.onMenu = false; send(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: .zero, mouseButton: .left)!); Sim.selected = 0; RunLoop.main.run(until: Date().addingTimeInterval(0.004)); drain() }
+    test("⌥Space twice with ⌥ held", "привіт") { type("ghbdsn"); lang(RU) { key(kVK_Space, .maskAlternate); Sim.layout = UK; core.sourceChanged() } }
     // Exceptions and learned words.
     test("an exception", "yt ", exceptions: ["yt"]) { type("yt ") }
     test("an exception with a mark", "yt! yt? ", exceptions: ["yt"]) { type("yt! yt? ") }
+    test("an exception with a comma or a full stop", "yt, yt. ", exceptions: ["yt"]) { type("yt, yt. ") }
     test("an exception in brackets", "(yt) ", exceptions: ["yt"]) { type("(yt) ") }
     test("an exception before a fixed word", "yt могу ", exceptions: ["yt"]) { type("yt vjue ") }
     test("⌘Z on a word with a mark is remembered without it", "ghbdtn! ghbdtn ") { type("ghbdtn! "); cmd(kVK_ANSI_Z); type("ghbdtn ") }
@@ -175,6 +178,7 @@ let proxy = CGEventTapProxy(bitPattern: 1)!
     test("retyped by hand twice: learned", "ок ок ок ") { type("jr"); opt2(); type(" "); Sim.layout = ABC; core.sourceChanged(); core.reset("t"); type("jr"); opt2(); type(" "); Sim.layout = ABC; core.sourceChanged(); core.reset("t"); type("jr ") }
     // Russian and Ukrainian.
     test("a Russian word with Ukrainian used last", "что делать ") { core.lastCyr = core.index(of: UK); type("xnj ltkfnm ") }
+    test("and the language key after it only switches", "что hello ") { core.lastCyr = core.index(of: UK); type("xnj "); lang(ABC); type("hello ") }
     test("Ukrainian in use at launch", "так ", layout: UK) { Sim.layout = UK; core.rebuild(); Sim.layout = ABC; core.cur = abc; type("nfr ") }
     // Terminals.
     test("a busy line at Return", "ghbdtn\n") { Sim.line = .busy; type("ghbdtn\n") }

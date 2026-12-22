@@ -51,7 +51,7 @@ import AppKit
     /// «yt sysctl» becomes two words; a pair that can't be learned («d → в») is refused.
     func tokenField(_ t: NSTokenField, shouldAdd tokens: [Any], at index: Int) -> [Any] {
         let out = tokens.compactMap { $0 as? String }.flatMap(Exceptions.entries)
-        if out.isEmpty { NSSound.beep() }
+        if out.isEmpty && !tokens.isEmpty { NSSound.beep() }
         return out
     }
 

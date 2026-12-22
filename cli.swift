@@ -98,7 +98,7 @@ private func layoutKeys(_ word: String, in layout: Int, of d: Detector) -> [Key]
             rtFail("Layout not installed for --from \(fl) or --to \(tl).")
         }
         let out = detector.convert(input, fIdx, tIdx)
-        print(out, terminator: textParts.isEmpty || textParts == ["-"] ? "" : "\n")
+        print(out, terminator: piped ? "" : "\n")
         exit(0)
     }
 
@@ -181,7 +181,7 @@ private func layoutKeys(_ word: String, in layout: Int, of d: Detector) -> [Key]
         }
     }
     let result = tokens.map(\.text).joined()
-    print(result, terminator: textParts.isEmpty || textParts == ["-"] ? "" : "\n")
+    print(result, terminator: piped ? "" : "\n")
     exit(0)
 }
 
