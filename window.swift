@@ -246,7 +246,7 @@ final class AppIconView: NSImageView {
             var failure: String?
             do {
                 if !want { try login.unregister() } else if login.status != .requiresApproval { try login.register() }
-            } catch { failure = error.localizedDescription }
+            } catch { failure = "\(error.localizedDescription)\n\n\(error)" }   // the second for a report
             let status = login.status
             DispatchQueue.main.async {
                 guard let self, self.loginClicks == clicks else { return }
