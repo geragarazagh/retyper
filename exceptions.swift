@@ -32,7 +32,7 @@ import AppKit
         field.tokenStyle = .rounded
         field.isBordered = false
         field.delegate = self
-        field.target = self; field.action = #selector(edited)
+        field.target = self; field.action = #selector(returned)
         field.setAccessibilityLabel(L("Exceptions"))
         (field.cell as? NSTokenFieldCell)?.wraps = true
         scroll.documentView = field
@@ -74,6 +74,15 @@ import AppKit
         let file = exceptions.list.filter { !removed.contains(Exceptions.norm($0)) }
         if !exceptions.save(file + added) { NSSound.beep(); shown = []; load(); return }   // not written: shown as it is
         shown = now
+    }
+
+    @objc func returned() {
+        edited()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.panel.isKeyWindow else { return }
+            if self.field.currentEditor() == nil { self.panel.makeFirstResponder(self.field) }
+            if let e = self.field.currentEditor() { e.selectedRange = NSRange(location: e.string.utf16.count, length: 0) }
+        }
     }
 
     func windowDidBecomeKey(_ n: Notification) { load() }
