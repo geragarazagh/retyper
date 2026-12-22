@@ -37,14 +37,14 @@ import Carbon.HIToolbox
         view.addSubview(cap)
         if asButton {
             button.frame = NSRect(x: W - M - 160, y: 41, width: 160, height: 28)
-            button.bezelStyle = .rounded; button.setButtonType(.pushOnPushOff); button.refusesFirstResponder = true
+            button.bezelStyle = .rounded; button.setButtonType(.pushOnPushOff)
             button.target = self; button.action = #selector(buttonClicked)
             view.addSubview(button)
         } else {
             popup.controlSize = .small; popup.font = .systemFont(ofSize: 11)
             popup.frame = NSRect(x: W - M - 186, y: 42, width: 190, height: 26)
             popup.target = self; popup.action = #selector(picked)
-            popup.refusesFirstResponder = true
+            popup.setAccessibilityLabel(L("Retype"))
             view.addSubview(popup)
         }
         refresh()

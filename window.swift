@@ -58,6 +58,22 @@ final class AppIconView: NSImageView {
     }
 }
 
+/// A menu nobody sees (an app without a Dock icon has no menu bar): it carries ⌘X, ⌘C, ⌘V, ⌘A, ⌘Z for a text field, ⌘W and ⌘Q,
+/// and AppKit finds them in every keyboard layout.
+@MainActor func hiddenMenu() -> NSMenu {
+    let main = NSMenu()
+    func add(_ title: String, _ items: [(String, Selector, String)]) {
+        let m = NSMenu(title: title), top = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        for (t, a, k) in items { m.addItem(withTitle: t, action: a, keyEquivalent: k) }
+        top.submenu = m; main.addItem(top)
+    }
+    add("App", [("Quit", #selector(NSApplication.terminate(_:)), "q")])
+    add("Edit", [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"), ("Cut", #selector(NSText.cut(_:)), "x"),
+                 ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
+    add("Window", [("Close", #selector(NSWindow.performClose(_:)), "w")])
+    return main
+}
+
 @MainActor final class AppWindow: NSObject, NSWindowDelegate {
     let name: String
     let github: String
@@ -84,7 +100,7 @@ final class AppIconView: NSImageView {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard let self, e.window === self.panel else { return e }
             let f = e.modifierFlags.intersection([.command, .option, .control, .shift])
-            if e.keyCode == 53 && f.isEmpty || e.charactersIgnoringModifiers == "w" && f == .command { self.panel.performClose(nil); return nil }
+            if e.keyCode == 53 && f.isEmpty { self.panel.performClose(nil); return nil }   // ⌘W, ⌘Q: the menu (editMenu)
             return e
         }
         // Open at Login stays off until a person turns it on: an app adds nothing to their login items by itself.
@@ -99,6 +115,8 @@ final class AppIconView: NSImageView {
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.delegate = self
+        panel.title = name   // for VoiceOver; the window itself shows the name under the icon
+        panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
         panel.standardWindowButton(.zoomButton)?.isHidden = true
@@ -116,6 +134,7 @@ final class AppIconView: NSImageView {
         }
         // Icon, name, version and Check for Updates… keep #HEX's spacing: the button 32 pt under the version.
         let icon = AppIconView(frame: NSRect(x: (W - 64) / 2, y: 170 + up, width: 64, height: 64))
+        icon.setAccessibilityElement(false)
         v.addSubview(icon)
         text(name, .boldSystemFont(ofSize: 15), .labelColor, NSRect(x: M, y: 144 + up, width: W - 2 * M, height: 20), .center)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -124,7 +143,6 @@ final class AppIconView: NSImageView {
         updates.bezelStyle = .rounded
         updates.controlSize = .small
         updates.font = .systemFont(ofSize: 11)
-        updates.refusesFirstResponder = true
         updates.sizeToFit()
         updates.frame.origin = NSPoint(x: (W - updates.frame.width) / 2, y: 96 + up)
         v.addSubview(updates)
@@ -134,7 +152,7 @@ final class AppIconView: NSImageView {
         loginSwitch.sizeToFit()
         loginSwitch.frame.origin = NSPoint(x: W - M - loginSwitch.frame.width + 5, y: 58)   // the switch draws 5 pt inside its frame
         loginSwitch.target = self; loginSwitch.action = #selector(loginChanged)
-        loginSwitch.refusesFirstResponder = true
+        loginSwitch.setAccessibilityLabel(L("Open at Login"))
         v.addSubview(loginSwitch)
 
         var x = M
@@ -143,7 +161,7 @@ final class AppIconView: NSImageView {
             b.isBordered = false
             b.attributedTitle = NSAttributedString(string: label, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.linkColor])
             b.toolTip = url
-            b.refusesFirstResponder = true
+            b.setAccessibilityRole(.link)
             b.sizeToFit()
             b.frame.origin = NSPoint(x: x, y: 20)
             v.addSubview(b)
@@ -154,7 +172,6 @@ final class AppIconView: NSImageView {
         quit.bezelStyle = .rounded
         quit.controlSize = .small
         quit.font = .systemFont(ofSize: 11)
-        quit.refusesFirstResponder = true
         quit.sizeToFit()
         quit.frame.origin = NSPoint(x: W - M - quit.frame.width, y: 16)
         v.addSubview(quit)
@@ -166,6 +183,7 @@ final class AppIconView: NSImageView {
         if !panel.isVisible { panel.center() }
         panel.orderFrontRegardless()
         panel.makeKey()
+        panel.makeFirstResponder(nil)   // no control is marked until Tab is pressed
         NSApp.activate(ignoringOtherApps: true)
         Updates.shared.appOpened()
     }

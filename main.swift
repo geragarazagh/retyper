@@ -155,7 +155,8 @@ private weak var tapCore: Core?
         l.font = .systemFont(ofSize: 13); l.frame = NSRect(x: M, y: 9, width: 180, height: 18)
         row.addSubview(l)
         let b = NSButton(title: L("Edit…"), target: self, action: #selector(editExceptions))
-        b.bezelStyle = .rounded; b.controlSize = .small; b.font = .systemFont(ofSize: 11); b.refusesFirstResponder = true
+        b.bezelStyle = .rounded; b.controlSize = .small; b.font = .systemFont(ofSize: 11)
+        b.setAccessibilityLabel(L("Edit Exceptions"))
         b.sizeToFit(); b.frame.origin = NSPoint(x: W - M - b.frame.width, y: 7)
         row.addSubview(b)
         return row
@@ -171,6 +172,7 @@ MainActor.assumeIsolated {
     let delegate = App()
     app.delegate = delegate
     app.setActivationPolicy(.accessory)
+    app.mainMenu = hiddenMenu()
     #if TRACE
     // Test builds: --dark draws the app dark, for pictures of every window in both themes on a machine whose system
     // theme can't be switched over ssh (HoldQ's way).

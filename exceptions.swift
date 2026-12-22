@@ -33,6 +33,7 @@ import AppKit
         field.isBordered = false
         field.delegate = self
         field.target = self; field.action = #selector(edited)
+        field.setAccessibilityLabel(L("Exceptions"))
         (field.cell as? NSTokenFieldCell)?.wraps = true
         scroll.documentView = field
         v.addSubview(scroll)
