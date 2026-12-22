@@ -1,0 +1,32 @@
+#!/bin/bash
+# Tests what the Retype key makes of a selection of several lines (cycle.swift): the text of each step, on the real models
+# (data/) and hand-typed layouts (stand-in.swift). Needs no app and no permission; runs on Linux too.
+#   tests/many-lines
+set -eu
+cd "$(dirname "$0")/.."
+. tests/lib.sh
+cat > "$tmp/main.swift" <<'SWIFT'
+import Foundation
+let d = Detector(layoutIDs: ["ABC", "Russian", "Ukrainian"], dataDir: URL(fileURLWithPath: "data"))
+var fails = 0
+func check(_ name: String, _ got: [String]?, _ want: [String]?) { print(got == want ? "ok    \(name)" : "FAIL  \(name): \(got ?? [])"); if got != want { fails += 1 } }
+func steps(_ s: String, _ on: Int = 0) -> [String]? { d.retypeCycle(selection: s, preferred: on, first: nil, lastCyrillic: 1)?.steps.map(\.out) }
+check("two lines", steps("ghbdtn\nrfr ltkf")?.prefix(1).map { $0 }, ["привет\nкак дела"])
+check("a blank line, a tab, a CRLF", steps("ghbdtn\r\n\r\n\trfr ltkf\r\n")?.prefix(1).map { $0 }, ["привет\r\n\r\n\tкак дела\r\n"])
+check("Ukrainian and Russian differ", steps("ghbdsn\nlj pecnhsxs"), ["привіт\nдо зустрічі", "привыт\nдо зустрычы"])
+check("back to Latin", steps("руддщ\nцщкдв", 1)?.prefix(1).map { $0 }, ["hello\nworld"])
+check("lines of digits only", steps("1\n2"), nil)
+// Every step keeps the lines: as many breaks and tabs, in the same places, whatever the text.
+var ok = true
+for _ in 0..<200 {
+    let s = (0..<30).map { _ in ["ghbdtn", "\n", "\t", " ", "ye", "\r\n", "vbh", ".", "😀", "—"].randomElement()! }.joined()
+    func shape(_ t: String) -> [String] { t.unicodeScalars.filter { "\n\r\t ".unicodeScalars.contains($0) }.map { String($0) } }
+    for o in steps(s) ?? [] where shape(o) != shape(s) { ok = false }
+}
+check("200 random texts keep their lines", ["\(ok)"], ["true"])
+check("the next language after a paste taken back", (0..<4).map { "\(Detector.afterUndo(tried: $0 % 2, of: 2))" }, ["1", "0", "1", "0"])
+check("one other language: the same again", ["\(Detector.afterUndo(tried: 0, of: 1))"], ["0"])
+print("\(fails) failed"); exit(fails > 0 ? 1 : 0)
+SWIFT
+swiftc -O "$tmp"/*.swift -o "$tmp/t" 2>&1 | grep error: || true
+"$tmp/t"
