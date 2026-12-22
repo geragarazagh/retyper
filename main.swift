@@ -48,7 +48,7 @@ private weak var tapCore: Core?
     var core: Core!
     var window: AppWindow?
     let exceptionsWindow = ExceptionsWindow()
-    var tapOn = false
+    var tapOn = false { didSet { keyRow?.listening = tapOn } }
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let data = Bundle.main.resourceURL!.appendingPathComponent("data")
@@ -125,7 +125,8 @@ private weak var tapCore: Core?
     private var looking = false
     func tryTap() {
         guard !tapOn, !looking else { return }
-        if AXIsProcessTrusted() && startTap(core) { tapOn = true; keyRow?.note(); return }
+        if AXIsProcessTrusted() && startTap(core) { tapOn = true; UserDefaults.standard.removeObject(forKey: Access.restarted); keyRow?.note(); return }
+        keyRow?.note()
         Access.shared.look()
         looking = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.looking = false; self?.tryTap() }
@@ -143,7 +144,7 @@ private weak var tapCore: Core?
 
     // Retype (its key), then Exceptions, above Open at Login.
     func rows() -> NSView {
-        let k = KeyRow(core: core); keyRow = k
+        let k = KeyRow(core: core); k.listening = AXIsProcessTrusted(); keyRow = k; k.note()
         let e = exceptionsRow()
         let v = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: KeyRow.height + e.frame.height))
         e.frame.origin = .zero; k.view.frame.origin = NSPoint(x: 0, y: e.frame.height)

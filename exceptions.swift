@@ -19,7 +19,7 @@ import AppKit
         panel.hidesOnDeactivate = false
         panel.delegate = self
         let v = panel.contentView!
-        let note = NSTextField(wrappingLabelWithString: L("Words taken back with ⌘Z or the Retype key are no longer fixed automatically. “jr → ок” is a word retyped by hand twice: it is now fixed at once. Return adds a word, Delete removes it."))
+        let note = NSTextField(wrappingLabelWithString: L("Words taken back at once, by ⌘Z, the Retype key or the language key, are no longer fixed automatically. “jr → ок” is a word retyped by hand twice: it is now fixed at once. Return adds a word, Delete removes it."))
         note.font = .systemFont(ofSize: 11); note.textColor = .secondaryLabelColor
         note.frame = NSRect(x: M, y: H - 60, width: W - 2 * M, height: 44)   // three lines in any language
         v.addSubview(note)
@@ -46,6 +46,13 @@ import AppKit
         let min = field.enclosingScrollView?.contentSize.height ?? 150
         let cell = field.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: w, height: 100_000)).height ?? 0
         field.frame.size.height = max(min, ceil(max(cell, field.intrinsicContentSize.height)) + 24)
+    }
+
+    /// «yt sysctl» becomes two words; a pair that can't be learned («d → в») is refused.
+    func tokenField(_ t: NSTokenField, shouldAdd tokens: [Any], at index: Int) -> [Any] {
+        let out = tokens.compactMap { $0 as? String }.flatMap(Exceptions.entries)
+        if out.isEmpty { NSSound.beep() }
+        return out
     }
 
     func controlTextDidChange(_ n: Notification) { fitField(); edited() }

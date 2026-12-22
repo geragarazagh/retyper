@@ -122,7 +122,7 @@ final class AppIconView: NSImageView {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard let self, e.window === self.panel else { return e }
             let f = e.modifierFlags.intersection([.command, .option, .control, .shift])
-            if e.keyCode == 53 && f.isEmpty { self.panel.performClose(nil); return nil }   // ⌘W, ⌘Q: the menu (editMenu)
+            if e.keyCode == 53 && f.isEmpty { self.panel.performClose(nil); return nil }   // ⌘W, ⌘Q: hiddenMenu()
             return e
         }
         // Open at Login stays off until a person turns it on: an app adds nothing to their login items by itself.

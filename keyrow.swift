@@ -15,6 +15,7 @@ import Carbon.HIToolbox
     let caption = NSTextField(wrappingLabelWithString: "")
     let help = NSButton(title: "", target: nil, action: nil)   // under the caption, only when something stops Retyper
     private var helpURL = ""
+    var listening = true   // the event tap is on (main.swift): the permission as it is, not as this process was first told
     var asButton = false
     static let height: CGFloat = 72   // the window's row pitch (34), two lines of caption (ru, uk need both), air after it
     // macOS's pattern for the Globe key, «Press %@ Twice», with the key's own sign: Apple's full names («Press Either
@@ -76,15 +77,16 @@ import Carbon.HIToolbox
     func note() {
         let langs = Set(core.detector?.layouts.compactMap { $0.lang } ?? ["en", "ru"])
         var link = ""
-        if !AXIsProcessTrusted() {
+        if !listening {
             caption.stringValue = L("Nothing is fixed until macOS allows it:")
             link = L("Open Accessibility Settings…"); helpURL = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
         } else if langs.count < 2 {
-            caption.stringValue = L("English and a Russian or Ukrainian keyboard are needed:")
+            caption.stringValue = L("A second keyboard is needed: English, Russian, Ukrainian.")
             link = L("Open Keyboard Settings…"); helpURL = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
         } else { caption.stringValue = KeyRow.languageKeyNote() }
         help.isHidden = link.isEmpty
-        popup.isEnabled = AXIsProcessTrusted()   // the recording needs the same permission
+        popup.menu?.autoenablesItems = false
+        popup.menu?.item(withTag: -2)?.isEnabled = listening   // Customize…: the recording is done by the tap
         guard !link.isEmpty else { return }
         help.attributedTitle = NSAttributedString(string: link, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.linkColor])
         help.sizeToFit(); help.frame.origin = NSPoint(x: 20, y: 9)
@@ -93,7 +95,7 @@ import Carbon.HIToolbox
     @objc func openHelp() { if let u = URL(string: helpURL) { NSWorkspace.shared.open(u) } }
 
     func refresh() {
-        note()
+        defer { note() }
         let k = core.manualKey
         if asButton { button.title = k.key == -2 ? L("Off") : k.title; button.state = .off; return }
         popup.removeAllItems()
