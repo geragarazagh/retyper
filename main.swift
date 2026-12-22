@@ -81,7 +81,11 @@ private weak var tapCore: Core?
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
             let mine = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier == getpid()
             let pid = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
-            MainActor.assumeIsolated { if !mine { self?.core.stopRecording() }; self?.core.reset("app changed"); self?.core.cur = self?.core.index(of: Core.currentID()); self?.core.dropTrees(except: pid); if let pid { self?.core.frontPid = pid } }
+            MainActor.assumeIsolated { if !mine { self?.core.stopRecording() }; self?.core.appChanged(pid) }
+        }
+        // A swipe to another full-screen window of the same app: no app comes to the front, the caret is elsewhere.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.core.reset("another Space") }
         }
         if !AXIsProcessTrusted() { askAccess() }
         #if TRACE
@@ -90,10 +94,7 @@ private weak var tapCore: Core?
     }
 
     @objc func sourceChanged() {
-        let id = Core.currentID()
-        trace("notification: current \(id ?? "-")")
-        guard let c = core.index(of: id) else { core.cur = nil; return }
-        if c != core.cur { core.switched(to: c, nil) }
+        core.sourceChanged()
     }
 
     @objc func sourcesChanged() { core.rebuild() }
