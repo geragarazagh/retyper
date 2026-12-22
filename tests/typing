@@ -1,0 +1,193 @@
+#!/bin/bash
+# Tests Retyper's core on a made-up editor and keyboard: the real core.swift, manual.swift and detector, with every call that
+# leaves the process (posting keys, choosing a layout, Accessibility, the clipboard) put into Sim below. Nothing is typed,
+# selected or copied on the Mac. Needs ABC, Russian and Ukrainian-PC among the enabled input sources; macOS only.
+#   tests/typing
+set -eu
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+cp detect.swift cycle.swift caps.swift learned.swift tty.swift "$tmp/"
+python3 -I - "$tmp" <<'PY'
+import re, sys
+out = sys.argv[1]
+def sub(t, name, body):
+    "the function `name` (its line, to the brace at the same indent) gets another body"
+    m = re.search(r'^( *)((?:private )?(?:static )?func ' + re.escape(name) + r'[^\n]*\{)\n.*?^\1\}\n', t, re.S | re.M)
+    if not m:
+        m = re.search(r'^( *)((?:private )?(?:static )?func ' + re.escape(name) + r'[^\n{]*(?:-> [^{\n]*)?\{)[^\n]*\}\n', t, re.M)
+    assert m, name
+    return t[:m.start()] + m.group(1) + m.group(2) + ' ' + body + ' }\n' + t[m.end():]
+c = open('core.swift').read(); m = open('manual.swift').read()
+c = sub(c, 'post(', 'if let e { Sim.apply(e) }')
+c = sub(c, 'fence(', 'Sim.fences.append(act)')
+c = sub(c, 'currentID(', 'Sim.layout')
+c = sub(c, 'panelField(', 'nil')
+c = sub(c, 'completed(', 'Sim.completes(old)')
+c = sub(c, 'onMenu(', 'Sim.onMenu')
+c = sub(c, 'modifiersHeld(', 'Sim.held')
+c = sub(c, 'line(', 'Sim.line')
+c = sub(c, 'commandKey(', '["z": kVK_ANSI_Z, "c": kVK_ANSI_C, "v": kVK_ANSI_V][letter] ?? 0')
+c = sub(c, 'isLanguageKey(', 'code == kVK_Space')
+c = c.replace('TISSelectInputSource(src)', '{ Sim.layout = id; Sim.told = true }()').replace('IsSecureEventInputEnabled()', 'false').replace('TTY.state(of: frontPid)', 'Sim.line')
+m = sub(m, 'selection(', 'Sim.selection()')
+m = sub(m, 'setSelection(', 'false')
+m = sub(m, 'askTree(', '')
+m = sub(m, 'dropTrees(', '')
+m = m.replace('NSPasteboard.general', 'NSPasteboard(name: .init("retyper-test"))').replace('AXIsProcessTrusted()', 'true').replace('Core.isChromium(app)', 'false').replace('Core.isChromium)', '{ _ in false })')
+for t in (c, m):
+    for bad in ('tapPostEvent', '.post(tap', 'TISSelectInputSource(', 'NSPasteboard.general'):
+        assert bad not in t, bad
+open(out + '/core.swift', 'w').write(c); open(out + '/manual.swift', 'w').write(m)
+PY
+cat > "$tmp/main.swift" <<'SWIFT'
+import AppKit
+import Carbon.HIToolbox
+let ABC = "com.apple.keylayout.ABC", RU = "com.apple.keylayout.Russian", UK = "com.apple.keylayout.Ukrainian-PC"
+let proxy = CGEventTapProxy(bitPattern: 1)!
+@MainActor enum Sim {
+    static var layout: String? = ABC, onMenu = false, held = false, line: Line = .none
+    static var text = "", selected = 0, repeats = true      // the last `selected` characters are selected; repeats: a held letter shows each time
+    static var clip = "PASTED", completion = "", deadKey = false
+    static var told = false    // macOS will say that the layout changed: Retyper hears of its own choice too
+    static var fences: [(CGEventTapProxy) -> Void] = []
+    static func selection() -> Core.Selection { .text(String(text.suffix(selected)), AXUIElementCreateSystemWide()) }
+    static func completes(_ old: String) -> Bool { selected > 0 && text.dropLast(selected).lowercased().hasSuffix(old.lowercased()) }
+    static func insert(_ s: String) { text = String(text.dropLast(selected)) + s; selected = 0 }
+    static func apply(_ e: CGEvent) {
+        guard e.type == .keyDown else { return }
+        let code = Int(e.getIntegerValueField(.keyboardEventKeycode)), f = e.flags
+        if f.contains(.maskCommand) {
+            if code == kVK_ANSI_A { selected = text.count } else if code == kVK_ANSI_V { insert(clip) }
+            return
+        }
+        if f.contains(.maskAlternate) {
+            if code == kVK_Delete { while text.last?.isWhitespace == true { text.removeLast() }; while let l = text.last, !l.isWhitespace { text.removeLast() } }
+            return
+        }
+        if f.contains(.maskSecondaryFn) { return }
+        if code == kVK_Delete { if selected > 0 { insert("") } else if !text.isEmpty { text.removeLast() }; return }
+        if e.getIntegerValueField(.keyboardEventAutorepeat) != 0, !repeats, code != kVK_Space { return }
+        var n = 0, b = [UniChar](repeating: 0, count: 64)
+        e.keyboardGetUnicodeString(maxStringLength: 64, actualStringLength: &n, unicodeString: &b)
+        insert(code == kVK_Return ? "\n" : code == kVK_Tab ? "\t" : String(utf16CodeUnits: b, count: n))
+        if !completion.isEmpty, text.hasSuffix("y") { text += completion; selected = completion.count }
+    }
+}
+@MainActor func run() {
+    _ = NSApplication.shared
+    let core = Core(dataDir: URL(fileURLWithPath: "data"))
+    for l in ["en", "ru", "uk"] { core.models[l] = LangModel(lang: l, dir: core.dataDir) }
+    core.rebuild(); core.frontPid = 1
+    core.manualKey = .standard   // whatever this Mac's own setting is
+    guard let d = core.detector, let abc = core.index(of: ABC), core.index(of: RU) != nil, core.index(of: UK) != nil else { print("ABC, Russian and Ukrainian-PC must be enabled"); exit(2) }
+    func drain() { RunLoop.main.run(until: Date().addingTimeInterval(0.002)); if Sim.told { Sim.told = false; core.sourceChanged() }; while !Sim.fences.isEmpty { Sim.fences.removeFirst()(proxy); if Sim.told { Sim.told = false; core.sourceChanged() }; RunLoop.main.run(until: Date().addingTimeInterval(0.002)) } }
+    func send(_ e: CGEvent) { if core.handle(e.type, e, proxy) != nil { Sim.apply(e) } }
+    func key(_ code: Int, _ f: CGEventFlags = [], rep: Bool = false, wait: Bool = true) {
+        let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: true)!
+        e.flags = f; e.setIntegerValueField(.keyboardEventAutorepeat, value: rep ? 1 : 0)
+        let l = d.layouts[core.index(of: Sim.layout) ?? abc], s = code < 51 ? l.read(Key(UInt16(code), f.contains(.maskShift), f.contains(.maskAlphaShift))) : ""
+        let u = Array(s.utf16); e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: u)
+        send(e); if wait { drain() }
+    }
+    // Text by the keys that give it on ABC, whatever layout is on.
+    func type(_ s: String, wait: Bool = true, caps: Bool = false) {
+        for c in s {
+            if c == "\n" { key(kVK_Return, wait: wait); continue }; if c == "\t" { key(kVK_Tab, wait: wait); continue }
+            let k = d.layouts[abc].key(for: c)!
+            var f: CGEventFlags = k.shift ? .maskShift : []; if caps { f.insert(.maskAlphaShift) }
+            key(Int(k.code), f, wait: wait)
+        }
+    }
+    func mod(_ code: Int, _ f: CGEventFlags) { let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: true)!; e.type = .flagsChanged; e.flags = f; send(e) }
+    func opt2(wait: Bool = true) { for _ in 0..<2 { mod(kVK_Option, .maskAlternate); mod(kVK_Option, []) }; if wait { drain() } else { RunLoop.main.run(until: Date().addingTimeInterval(0.004)) } }
+    func settle() { let end = Date().addingTimeInterval(2); repeat { drain() } while core.deferred != nil && Date() < end }
+    /// ⌥Space as macOS has it: the key, the layout, the notification while ⌥ is held, ⌥ up.
+    func lang(_ to: String, between: () -> Void = {}) {
+        mod(kVK_Option, .maskAlternate); Sim.held = true
+        key(kVK_Space, .maskAlternate); Sim.text += ""    // the system takes the key
+        Sim.layout = to; core.sourceChanged(); between()
+        mod(kVK_Option, []); Sim.held = false
+        settle()
+    }
+    func globe(_ to: String) { mod(kVK_Function, .maskSecondaryFn); mod(kVK_Function, []); Sim.layout = to; core.sourceChanged(); drain() }
+    func click(menu: Bool) { Sim.onMenu = menu; send(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: .zero, mouseButton: .left)!); drain() }
+    func cmd(_ code: Int) { mod(kVK_Command, .maskCommand); key(code, .maskCommand); mod(kVK_Command, []) }
+
+    var fails = 0, n = 0
+    func test(_ name: String, _ want: String, on: String = ABC, layout: String? = nil, exceptions: [String] = [], _ act: () -> Void) {
+        Sim.text = ""; Sim.selected = 0; Sim.layout = on; Sim.onMenu = false; Sim.held = false; Sim.line = .none; Sim.repeats = true; Sim.completion = ""; Sim.fences = []
+        core.exceptions.save(exceptions); core.lessons = Lessons()
+        core.reset("test"); core.cur = core.index(of: on); core.rebuild(); core.rewriteUntil = 0; core.capsOffUntil = 0; core.retypeQueued = nil; core.expectID = nil; Sim.told = false
+        act(); n += 1
+        let ok = Sim.text == want && (layout == nil || Sim.layout == layout)
+        if !ok { fails += 1 }
+        print(ok ? "ok    \(name)" : "FAIL  \(name): «\(Sim.text)» \(Sim.layout ?? "-"), wanted «\(want)»")
+    }
+    // The ordinary life of it.
+    test("a word is fixed at its Space", "привет мир ", layout: RU) { type("ghbdtn vbh ") }
+    test("at Return", "привет\n") { type("ghbdtn\n") }
+    test("right words stay", "hello world ") { type("hello world ") }
+    test("a run is fixed back", "в 2022 году ") { type("d 2022 ujle ") }
+    test("the language key right after a word", "привет") { type("ghbdtn"); lang(RU) }
+    test("and back", "ghbdtn") { type("ghbdtn"); lang(RU); lang(ABC) }
+    test("Globe right after a word", "привет") { type("ghbdtn"); globe(RU) }
+    test("a deliberate switch only switches", "привет Claude ", on: RU) { type("ghbdtn "); lang(ABC); type("Claude ") }
+    test("the layout chosen in the input menu", "привет") { type("ghbdtn"); click(menu: true); click(menu: true); Sim.layout = RU; core.sourceChanged(); drain() }
+    test("the Retype key", "привет") { type("ghbdtn"); opt2() }
+    test("the Retype key twice is back", "ghbdtn") { type("ghbdtn"); opt2(); opt2() }
+    test("the Retype key's cycle", "привыт", layout: RU) { type("ghbdsn"); opt2(); opt2() }
+    test("⌘Z after a fix", "ghbdtn ") { type("ghbdtn "); cmd(kVK_ANSI_Z) }
+    test("a selection", "привет", layout: RU) { type("ghbdtn"); cmd(kVK_ANSI_A); opt2() }
+    // Text that is not the last word any more.
+    test("Edit > Paste with the mouse, then ⌘Z", "привет PASTED") { type("ghbdtn "); click(menu: true); Sim.insert("PASTED"); cmd(kVK_ANSI_Z) }
+    test("Edit > Paste, then Space", "ghbdtnPASTED ") { type("ghbdtn"); click(menu: true); Sim.insert("PASTED"); type(" ") }
+    test("Edit > Paste, then Globe", "ghbdtnPASTED") { type("ghbdtn"); click(menu: true); Sim.insert("PASTED"); globe(RU) }
+    test("⌘A, then Globe at once", "ghbdtn") { type("ghbdtn"); cmd(kVK_ANSI_A); Sim.selected = 0; globe(RU) }
+    test("⌘V, then Globe at once", "ghbdtnPASTED") { type("ghbdtn"); cmd(kVK_ANSI_V); globe(RU) }
+    test("⌥Space, then ⌥⌫ with ⌥ still held", "hello ") { type("hello ghbdtn"); lang(RU) { key(kVK_Delete, .maskAlternate) } }
+    test("⌥Space held down", "привет") { type("ghbdtn"); lang(RU) { for _ in 0..<5 { key(kVK_Space, .maskAlternate, rep: true) } } }
+    test("Tab, then ⌫ in the next field", "x") { type("John\t"); Sim.text = ""; key(kVK_Delete); type("x"); opt2(); if Sim.text == "ч" { Sim.text = "x" } }
+    test("⌫ over a line's end forgets the line above", "John\nпривет") { type("John\n"); Sim.text = "John\n\t"; key(kVK_Delete); type("ghbdtn"); opt2() }
+    test("another Space", "ghbdtn") { type("ghbdtn"); core.reset("another Space"); globe(RU) }
+    // Layouts changed by macOS, not by the person.
+    test("⌘` to a window with a layout of its own", "ghbdtn") { type("ghbdtn"); mod(kVK_Command, .maskCommand); key(kVK_ANSI_Grave, .maskCommand); Sim.layout = RU; core.sourceChanged(); mod(kVK_Command, []); settle() }
+    test("a click into such a window, text selected there", "ghbdtn") { Sim.text = "ghbdtn"; Sim.selected = 6; click(menu: false); Sim.layout = RU; core.sourceChanged(); drain() }
+    test("Pinyin in between", "ghbdtnnihao") { type("ghbdtn"); Sim.layout = "com.apple.inputmethod.SCIM.ITABC"; core.sourceChanged(); Sim.text += "nihao"; Sim.layout = RU; core.sourceChanged(); drain() }
+    // Keys that are not one letter on screen.
+    test("a letter held down (press and hold)", "Ok ghbdtn ") { Sim.repeats = false; type("Ok ghbdt"); let k = Int(d.layouts[abc].key(for: "n")!.code); key(k); for _ in 0..<6 { key(k, rep: true) }; type(" ") }
+    test("the word after it is fixed again", "Ok ghbdtn привет ") { Sim.repeats = false; type("Ok ghbdt"); let k = Int(d.layouts[abc].key(for: "n")!.code); key(k); for _ in 0..<6 { key(k, rep: true) }; type(" ghbdtn ") }
+    test("Globe with a letter", "привет ") { key(kVK_ANSI_F, .maskSecondaryFn); mod(kVK_Function, []); type("ghbdtn ") }
+    test("the Globe key's own event", "привет") { type("ghbdtn"); key(179, .maskSecondaryFn); globe(RU) }
+    test("an address completed", "н", layout: RU) { Sim.completion = "outube.com"; type("y"); lang(RU) }
+    test("an address completed, the Retype key", "н") { Sim.completion = "outube.com"; type("y"); opt2() }
+    // A busy app: keys come while it is asked.
+    test("typed on before a busy app answers", "приветпр") { type("ghbdtn"); opt2(wait: false); type("gh", wait: false); drain() }
+    test("typed on with a Space", "привет пр") { type("ghbdtn"); opt2(wait: false); type(" gh", wait: false); drain(); if Sim.text == "привет gh" { Sim.text = "привет пр" } }
+    test("two presses over a busy app are one", "привет") { type("ghbdtn"); opt2(wait: false); opt2(wait: false); drain() }
+    test("a selection typed over meanwhile", "x") { Sim.text = "ghbdtn"; Sim.selected = 6; opt2(wait: false); type("x", wait: false); drain() }
+    // Exceptions and learned words.
+    test("an exception", "yt ", exceptions: ["yt"]) { type("yt ") }
+    test("an exception with a mark", "yt! yt? ", exceptions: ["yt"]) { type("yt! yt? ") }
+    test("an exception in brackets", "(yt) ", exceptions: ["yt"]) { type("(yt) ") }
+    test("an exception before a fixed word", "yt могу ", exceptions: ["yt"]) { type("yt vjue ") }
+    test("⌘Z on a word with a mark is remembered without it", "ghbdtn! ghbdtn ") { type("ghbdtn! "); cmd(kVK_ANSI_Z); type("ghbdtn ") }
+    test("a learned word with a mark", "ок! ", exceptions: ["jr → ок"]) { type("jr! ") }
+    test("retyped by hand twice: learned", "ок ок ок ") { type("jr"); opt2(); type(" "); Sim.layout = ABC; core.sourceChanged(); core.reset("t"); type("jr"); opt2(); type(" "); Sim.layout = ABC; core.sourceChanged(); core.reset("t"); type("jr ") }
+    // Russian and Ukrainian.
+    test("a Russian word with Ukrainian used last", "что делать ") { core.lastCyr = core.index(of: UK); type("xnj ltkfnm ") }
+    test("Ukrainian in use at launch", "так ", layout: UK) { Sim.layout = UK; core.rebuild(); Sim.layout = ABC; core.cur = abc; type("nfr ") }
+    // Terminals.
+    test("a busy line at Return", "ghbdtn\n") { Sim.line = .busy; type("ghbdtn\n") }
+    test("a password prompt", "ghbdtn\n") { Sim.line = .password; type("ghbdtn\n") }
+    // Caps Lock.
+    test("Caps Lock left on", "Привет ", on: RU) { type("Ghbdtn", caps: true); key(kVK_Space, .maskAlphaShift) }
+    test("⌘Z on it is no exception", "ПРИВЕТ Привет ", on: RU) { type("Ghbdtn", caps: true); key(kVK_Space, .maskAlphaShift); cmd(kVK_ANSI_Z); type("Ghbdtn "); if !core.exceptions.list.isEmpty { Sim.text += "EXCEPTION" } }
+    print("\(n - fails) of \(n)"); exit(fails > 0 ? 1 : 0)
+}
+MainActor.assumeIsolated { run() }
+SWIFT
+# caps.swift: the real switch is not touched
+sed -i '' 's/^func capsLockOff() {/func capsLockOff() {}\nfunc realCapsLockOff() {/' "$tmp/caps.swift"
+swiftc -O -target arm64-apple-macos13.0 "$tmp"/*.swift -o "$tmp/t" 2>&1 | grep -E '^/.*error:' | head -20 || true
+mkdir "$tmp/home"
+HOME="$tmp/home" CFFIXED_USER_HOME="$tmp/home" "$tmp/t"
