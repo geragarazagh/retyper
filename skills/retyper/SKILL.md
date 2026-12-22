@@ -25,7 +25,7 @@ If `retyper-cli --help` lists `retype-key`, `login`, `start`, `stop` and `update
 
 ## Common tasks
 
-1. **Fix mistyped layout text** (auto-detects, or converts outright when both `--from` and `--to` are given; `--from` alone only says which layout the text was typed in, `--to` alone is ignored):
+1. **Fix mistyped layout text** (auto-detects, or converts outright when both `--from` and `--to` are given; `--from` alone only says which layout the text was typed in, `--to` alone is refused; an unknown `--flag` too, so put `--` before a text that begins with one):
    ```sh
    retyper-cli fix "ghbdtn vbh"
    retyper-cli fix --from en --to ru "ghbdtn"

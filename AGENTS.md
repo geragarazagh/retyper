@@ -7,6 +7,7 @@ A windowless edition with the same function, every setting a `retyper-cli` comma
 ## Architecture
 
 - `main.swift` — entry point, session `CGEventTap`, input-source observers, calls `runRetyperCLI`.
+- `access.swift` — Accessibility given or taken away while the app runs: the tap is made anew at any change of the Accessibility list; on macOS 27 a fresh copy (`--has-access`) is asked, then the app starts itself again. Same file in retyper-cli.
 - `cli.swift` — `retyper-cli` (`fix`, `exceptions list|add|remove`, `status`, `--version`, `--help`) with the `retyperAnswersForItself()` guard.
 - `detect.swift` — 100k-word frequency + character n-gram `Detector`, `Layout` (`UCKeyTranslate`), structural code/URL/flag guards, back-sweep.
 - `core.swift` — keystroke ring buffer (80 keys in RAM only), auto-fix replacement via `CGEventTapPostEvent`, `Exceptions` file (`~/Library/Application Support/Retyper/Exceptions.txt`, auto-reloaded on mtime change).
@@ -20,6 +21,7 @@ A windowless edition with the same function, every setting a `retyper-cli` comma
 
 ## Build & Test
 
+- `tests/typing` — the core on a made-up editor and keyboard (needs ABC, Russian and Ukrainian-PC enabled; types nothing on the Mac). It replaces everything that leaves the process, so the order of real keys, the permission and the windows still need a test machine.
 - `./build` — builds ad-hoc signed `Retyper.app` (`-target arm64-apple-macos13.0`). Works with Xcode Command Line Tools alone (falls back to `iconutil`). Full Xcode is used for `Assets.car` (required when `SIGN_ID` is set).
 - `TRACE=1 ./build` — diagnostic build logging decisions to stderr (never signed with Developer ID).
 
