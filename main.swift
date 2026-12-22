@@ -10,6 +10,7 @@ startInBackgroundIfAtLogin()
 _ = MainActor.assumeIsolated { runRetyperCLI(CommandLine.arguments) }
 
 if CommandLine.arguments.dropFirst() == ["--has-access"] { exit(AXIsProcessTrusted() ? 0 : 1) }   // access.swift
+handOverToRunningCopy()
 
 private var tapPort: CFMachPort?
 private weak var tapCore: Core?

@@ -24,6 +24,28 @@ func startInBackgroundIfAtLogin() {
     exit(0)
 }
 
+// A second copy (the binary run by its path, the app in another folder) would fix every word a second time: it shows the running
+// one's window, opened by the running one's own path, and exits. The CLI edition has no window to show, and a copy whose
+// bundle was moved or deleted cannot be opened: then nothing happened at every opening, so that copy is quit instead.
+func handOverToRunningCopy() {
+    let me = ProcessInfo.processInfo.processIdentifier
+    guard let running = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+        .first(where: { $0.processIdentifier != me && !$0.isTerminated && kill($0.processIdentifier, 0) == 0 }) else { return }
+    let feed = running.bundleURL.flatMap { NSDictionary(contentsOf: $0.appendingPathComponent("Contents/Info.plist"))?["SUFeedURL"] as? String }
+    if let url = running.bundleURL, let feed, !feed.contains("-cli/") {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        p.arguments = [url.path]
+        if (try? p.run()) != nil {
+            p.waitUntilExit()
+            if p.terminationStatus == 0 { exit(0) }
+        }
+    }
+    running.terminate()
+    for _ in 0..<50 where kill(running.processIdentifier, 0) == 0 { usleep(100_000) }
+    if kill(running.processIdentifier, 0) == 0 { running.forceTerminate() }
+}
+
 // The interface is in English only (2026-11-15; ru and uk from 2026-11-08 to then): L() returns its English key.
 // Wording of macOS's own terms (Open at Login, Quit, Privacy & Security) is copied from its .loctable files.
 func L(_ s: String) -> String { NSLocalizedString(s, comment: "") }
