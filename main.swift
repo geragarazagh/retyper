@@ -79,6 +79,7 @@ private weak var tapCore: Core?
             return
         }
         #endif
+        Access.shared.needed = { [weak self] in self?.tapOn == false }
         core.load { [weak self] in self?.tryTap(); self?.keyRow?.note() }
 
         // Delivered at once: by default a background app gets distributed notifications coalesced, late or never
@@ -130,7 +131,8 @@ private weak var tapCore: Core?
     @objc func accessChanged() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             self?.remakeTap()
-            if self?.tapOn == false { Access.shared.look(now: true) }
+            Access.shared.changedNow()
+            if self?.tapOn == false { Access.shared.look() }
         }
     }
 
