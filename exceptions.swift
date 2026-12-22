@@ -19,7 +19,7 @@ import AppKit
         panel.hidesOnDeactivate = false
         panel.delegate = self
         let v = panel.contentView!
-        let note = NSTextField(wrappingLabelWithString: L("Words taken back by switching again or by ⌘Z are no longer fixed automatically. Return adds a word."))
+        let note = NSTextField(wrappingLabelWithString: L("Words taken back by switching again or by ⌘Z are no longer fixed automatically. “jr → ок” is a word retyped by hand twice: it is now fixed at once. Return adds a word."))
         note.font = .systemFont(ofSize: 11); note.textColor = .secondaryLabelColor
         note.frame = NSRect(x: M, y: H - 60, width: W - 2 * M, height: 44)   // three lines in any language
         v.addSubview(note)

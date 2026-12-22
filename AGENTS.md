@@ -11,6 +11,7 @@ A windowless edition with the same function, every setting a `retyper-cli` comma
 - `detect.swift` — 100k-word frequency + character n-gram `Detector`, `Layout` (`UCKeyTranslate`), structural code/URL/flag guards, back-sweep.
 - `core.swift` — keystroke ring buffer (80 keys in RAM only), auto-fix replacement via `CGEventTapPostEvent`, `Exceptions` file (`~/Library/Application Support/Retyper/Exceptions.txt`, auto-reloaded on mtime change).
 - `manual.swift`, `cycle.swift` — forced Retype key (default `⌥⌥`, changed in the window) and cycle through the installed languages (the other script's best reading first, then the rest by score, then back as typed), AX selection fallback.
+- `learned.swift` — a word retyped by hand twice to the same reading is learned (`jr → ок` lines in Exceptions.txt). Test: `tests/learned-words`.
 - `tty.swift` — terminal password-prompt (`ECHO` off + `ICANON` on) and busy-tty guard across macOS terminals.
 - `updates.swift` — Sparkle 2.10.1 updater (daily check, installs only on a click).
 - `exceptions.swift`, `keyrow.swift`, `window.swift` — Settings & Exceptions UI.
