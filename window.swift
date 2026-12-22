@@ -77,10 +77,11 @@ final class AppIconView: NSImageView {
 @MainActor final class AppWindow: NSObject, NSWindowDelegate {
     let name: String
     let github: String
-    let login: SMAppService
     let extra: NSView?       // an app's own row, between the version and Open at Login
     let panel: NSPanel
     let loginSwitch = NSSwitch()
+    private let loginQueue = DispatchQueue(label: "login", qos: .userInitiated)
+    private var loginClicks = 0   // a status read begun before a click is stale
     var onShow: (() -> Void)?
     var onClose: (() -> Void)?
     // The monitor's token is kept: thrown away, AppKit's observer is unreachable and `leaks` reports it (stress matrix
@@ -91,7 +92,6 @@ final class AppIconView: NSImageView {
         self.name = name
         self.github = github
         self.extra = extra
-        login = SMAppService.agent(plistName: "\(Bundle.main.bundleIdentifier ?? "").login.plist")
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 260 + (extra?.frame.height ?? 0)),
                         styleMask: [.titled, .closable, .nonactivatingPanel], backing: .buffered, defer: false)
         super.init()
@@ -194,10 +194,10 @@ final class AppIconView: NSImageView {
     /// `status` is a synchronous XPC call to smd: on the main thread it stalled the window 1.1 s (38 s under ASan) on a
     /// test machine each time it became key (stress matrix 2026-11-27). Asked off the main thread, the switch set after.
     func refreshLogin() {
-        let plist = "\(Bundle.main.bundleIdentifier ?? "").login.plist"   // the same agent as `login`, made where it is asked
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        let plist = "\(Bundle.main.bundleIdentifier ?? "").login.plist", clicks = loginClicks
+        loginQueue.async { [weak self] in
             let on = SMAppService.agent(plistName: plist).status == .enabled
-            DispatchQueue.main.async { self?.loginSwitch.state = on ? .on : .off }
+            DispatchQueue.main.async { if let self, self.loginClicks == clicks { self.loginSwitch.state = on ? .on : .off } }
         }
     }
 
@@ -205,16 +205,24 @@ final class AppIconView: NSImageView {
         if let s = b.toolTip, let u = URL(string: s) { NSWorkspace.shared.open(u) }
     }
 
+    /// Off the main thread like the status: register and unregister are calls to the same smd, and every key waits on main.
+    /// When macOS wants the person's approval, its own list in System Settings opens, where that is given.
     @objc func loginChanged() {
-        do {
-            if loginSwitch.state == .on {
-                if login.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() } else { try login.register() }
-            } else {
-                try login.unregister()
+        loginClicks += 1
+        let clicks = loginClicks, want = loginSwitch.state == .on, plist = "\(Bundle.main.bundleIdentifier ?? "").login.plist"
+        loginQueue.async { [weak self] in
+            let login = SMAppService.agent(plistName: plist)
+            var failure: String?
+            do {
+                if !want { try login.unregister() } else if login.status != .requiresApproval { try login.register() }
+            } catch { failure = error.localizedDescription }
+            let status = login.status
+            DispatchQueue.main.async {
+                guard let self, self.loginClicks == clicks else { return }
+                self.loginSwitch.state = status == .enabled ? .on : .off
+                if want && status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+                else if let failure { report("\(self.name): \(L("Open at Login"))", failure) }
             }
-        } catch {
-            report("\(name): \(L("Open at Login"))", "\(error)")
         }
-        loginSwitch.state = login.status == .enabled ? .on : .off
     }
 }
