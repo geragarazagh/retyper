@@ -176,6 +176,7 @@ let proxy = CGEventTapProxy(bitPattern: 1)!
     test("⌘Z on a word with a mark is remembered without it", "ghbdtn! ghbdtn ") { type("ghbdtn! "); cmd(kVK_ANSI_Z); type("ghbdtn ") }
     test("a learned word with a mark", "ок! ", exceptions: ["jr → ок"]) { type("jr! ") }
     test("retyped by hand twice: learned", "ок ок ок ") { type("jr"); opt2(); type(" "); Sim.layout = ABC; core.sourceChanged(); core.reset("t"); type("jr"); opt2(); type(" "); Sim.layout = ABC; core.sourceChanged(); core.reset("t"); type("jr ") }
+    test("behind ssh nothing is learned", "ок ок jr ") { Sim.line = .busy; type("jr"); opt2(); type(" "); Sim.layout = ABC; core.sourceChanged(); core.reset("t"); type("jr"); opt2(); type(" "); Sim.layout = ABC; core.sourceChanged(); core.reset("t"); type("jr "); if !core.exceptions.list.isEmpty { Sim.text += "WRITTEN" } }
     // Russian and Ukrainian.
     test("a Russian word with Ukrainian used last", "что делать ") { core.lastCyr = core.index(of: UK); type("xnj ltkfnm ") }
     test("and the language key after it only switches", "что hello ") { core.lastCyr = core.index(of: UK); type("xnj "); lang(ABC); type("hello ") }
