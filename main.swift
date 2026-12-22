@@ -162,7 +162,7 @@ private weak var tapCore: Core?
         return row
     }
 
-    @objc func editExceptions() { exceptionsWindow.show(beside: window?.panel) }
+    @objc func editExceptions() { core.stopRecording(); exceptionsWindow.show(beside: window?.panel) }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { window?.show(); return false }
 }

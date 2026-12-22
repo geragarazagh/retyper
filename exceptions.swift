@@ -1,5 +1,5 @@
 // The Exceptions window, opened from the main window's Exceptions row: the words an undo took back, as tags in the look
-// of STT's Dictionary (Return or a comma adds a word, Delete removes one). Saved at every change into Exceptions.txt.
+// of STT's Dictionary (Return adds a word, Delete removes one). Saved at every change into Exceptions.txt.
 
 import AppKit
 
@@ -19,7 +19,7 @@ import AppKit
         panel.hidesOnDeactivate = false
         panel.delegate = self
         let v = panel.contentView!
-        let note = NSTextField(wrappingLabelWithString: L("Words taken back by switching again or by ⌘Z are no longer fixed automatically. “jr → ок” is a word retyped by hand twice: it is now fixed at once. Return adds a word."))
+        let note = NSTextField(wrappingLabelWithString: L("Words taken back with ⌘Z or the Retype key are no longer fixed automatically. “jr → ок” is a word retyped by hand twice: it is now fixed at once. Return adds a word, Delete removes it."))
         note.font = .systemFont(ofSize: 11); note.textColor = .secondaryLabelColor
         note.frame = NSRect(x: M, y: H - 60, width: W - 2 * M, height: 44)   // three lines in any language
         v.addSubview(note)
@@ -28,7 +28,7 @@ import AppKit
         scroll.borderType = .bezelBorder
         field.frame = NSRect(x: 0, y: 0, width: scroll.contentSize.width, height: scroll.contentSize.height)
         field.autoresizingMask = [.width]
-        field.tokenizingCharacterSet = CharacterSet(charactersIn: ",\n")
+        field.tokenizingCharacterSet = CharacterSet(charactersIn: "\n")   // no comma: it is the letter б
         field.tokenStyle = .rounded
         field.isBordered = false
         field.delegate = self
@@ -62,7 +62,7 @@ import AppKit
         let added = list.filter { !shown.contains(Exceptions.norm($0)) }, removed = shown.subtracting(now)
         if added.isEmpty && removed.isEmpty { return }
         let file = exceptions.list.filter { !removed.contains(Exceptions.norm($0)) }
-        exceptions.save(file + added)
+        if !exceptions.save(file + added) { NSSound.beep(); shown = []; load(); return }   // not written: shown as it is
         shown = now
     }
 
@@ -78,7 +78,7 @@ import AppKit
 
     func show(beside main: NSWindow?) {
         exceptions.reload()
-        shown = []; load()
+        field.objectValue = []; shown = []; load()   // emptied: what the field held may be gone from the file since
         if !panel.isVisible, let main {
             let f = main.frame, s = main.screen?.visibleFrame ?? f
             var x = f.maxX + 12
