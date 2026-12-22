@@ -227,7 +227,12 @@ final class AppIconView: NSImageView {
         Updates.shared.appOpened()
     }
 
-    func windowWillClose(_ n: Notification) { onClose?() }
+    /// With only a hidden panel left this app stayed frontmost, and typing went nowhere until a click (measured on HoldQ's
+    /// same window, 13 and 27, 2026-12-17). The Exceptions window, an alert or Sparkle's window keeps it.
+    func windowWillClose(_ n: Notification) {
+        onClose?()
+        if !NSApp.windows.contains(where: { $0.isVisible && $0 !== panel && $0.styleMask.contains(.titled) }) { NSApp.hide(nil) }
+    }
     func windowDidBecomeKey(_ n: Notification) { refreshLogin(); onShow?() }
 
     /// `status` is a synchronous XPC call to smd: on the main thread it stalled the window 1.1 s (38 s under ASan) on a

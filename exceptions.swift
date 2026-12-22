@@ -56,7 +56,10 @@ import AppKit
     }
 
     func controlTextDidChange(_ n: Notification) { fitField(); edited() }
-    func windowWillClose(_ n: Notification) { panel.makeFirstResponder(nil); edited() }
+    func windowWillClose(_ n: Notification) {
+        panel.makeFirstResponder(nil); edited()
+        if !NSApp.windows.contains(where: { $0.isVisible && $0 !== panel && $0.styleMask.contains(.titled) }) { NSApp.hide(nil) }   // window.swift
+    }
 
     // What the field showed when last loaded or saved. The core adds a word to the file at an undo while the window may
     // be open; a save of the whole field would drop it, so only the person's own changes are applied to the file as it
