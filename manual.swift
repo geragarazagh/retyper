@@ -256,7 +256,7 @@ extension Core {
         } else {
             select(p.origLayout)
             replace(from: p.start, with: p.orig + tail, typeIn: p.origLayout, proxy)
-            if p.auto { exceptions.add(p.typed) }
+            if p.auto { exceptions.add(p.typed); lessons.forget(p.typed) }
             p.at = -1
             pending = nil; again = p; settled = true
             trace("retype key: back")

@@ -72,6 +72,7 @@ let undoBySwitchMargin: Float = 4.5
     var rewriteUntil: CFTimeInterval = 0
     var capsOffUntil: CFTimeInterval = 0    // Caps Lock was switched off a moment ago (caps.swift)
     var exceptions = Exceptions()
+    var lessons = Lessons()         // learned.swift
     let source: CGEventSource? = {
         let s = CGEventSource(stateID: .privateState)
         s?.userData = ownMarker
@@ -353,7 +354,7 @@ let undoBySwitchMargin: Float = 4.5
             settled = false
             return boundary(code, event, proxy)
         case 0..<51:
-            pending = nil; settled = false
+            learn(); pending = nil; settled = false
             items.append(Item(key: key, layout: cur, boundary: nil)); trim()
             // Pressed before our layout switch reached the system: give it the character of the layout now selected.
             if now < rewriteUntil, let d = detector {
@@ -375,7 +376,7 @@ let undoBySwitchMargin: Float = 4.5
     /// Space, Return or Tab: the auto fix happens here, before the key reaches the app (Return may send a message).
     private func boundary(_ code: Int, _ event: CGEvent, _ proxy: CGEventTapProxy) -> Bool {
         let ch: Character = code == kVK_Space ? " " : (code == kVK_Tab ? "\t" : "\n")
-        pending = nil
+        learn(); pending = nil
         // Return and Tab end a run: a back fix never reaches over them, since retyping one would press it again
         // (send the line, move to the next field).
         defer { if ch != " " { runStart = items.count } }
@@ -420,6 +421,10 @@ let undoBySwitchMargin: Float = 4.5
         var v = d.decide(keys, typed: cur, ctx)
         // Latin ↔ Cyrillic first; Russian ↔ Ukrainian only when that finds nothing (as measured, «Detector» in the card).
         if !isWrong(v) { v = d.decide(keys, typed: cur, ctx, cyrillicPair: true) }
+        // A word the person has retyped by hand before (learned.swift), when the detector has nothing to say.
+        var taught = false
+        if !isWrong(v), let w = exceptions.written(typed), Learned.fits(after: prevScreen, typedIn: d.layouts[cur].script),
+           let t = d.layouts.indices.first(where: { $0 != cur && Learned.norm(d.layouts[$0].read(keys)) == w }) { v = .wrong(target: t, back: 0); taught = true }
         trace("word «\(typed)» prev «\(prevScreen ?? "-")» run \(prevRun.count) -> \(v)")
         guard case let .wrong(target, back) = v else { return plain() }
         let start = back > 0 && back <= starts.count ? starts[starts.count - back] : ws
@@ -435,7 +440,8 @@ let undoBySwitchMargin: Float = 4.5
         // Undo by switching back or ⌘Z is only offered after a Space: after Return or Tab the caret may be elsewhere.
         if ch == " " {
             let rs = d.readings(keys, asTyped: cur)
-            pending = Action(start: start, count: orig.count, orig: orig, origLayout: cur, auto: true, typed: typed, margin: rs[target].score - rs[cur].score)
+            pending = Action(start: start, count: orig.count, orig: orig, origLayout: cur, auto: true, typed: typed,
+                             margin: taught ? 0 : rs[target].score - rs[cur].score)   // 0: the language key takes it back too
         }
         runStart = items.count
         trim()
@@ -470,6 +476,18 @@ let undoBySwitchMargin: Float = 4.5
         if items.indices.contains(pending!.start), items[pending!.start].layout == pending!.origLayout { pending!.auto = false }
     }
 
+    /// The person goes on typing after a word retyped by hand: so it stays, and at the second time it is learned.
+    private func learn() {
+        guard let p = pending, !p.auto, !p.orig.contains(where: { $0.boundary != nil }), items.indices.contains(p.start) else { return }
+        let to = items[p.start].layout
+        guard to != p.origLayout, let l = Learned(typed: p.typed, written: detector?.layouts[to].read(p.orig.map { $0.key }) ?? ""), let d = detector else { return }
+        // What the detector fixes by itself needs no lesson: a person who presses the language key before every Space
+        // would fill the list with ordinary words.
+        let keys = p.orig.map { $0.key }, alone = Detector.Context(lastCyrillic: lastCyr)
+        if isWrong(d.decide(keys, typed: p.origLayout, alone)) || isWrong(d.decide(keys, typed: p.origLayout, alone, cyrillicPair: true)) { return }
+        if exceptions.written(l.typed) != l.written, lessons.add(l) { exceptions.learn(l); trace("learned «\(l.line)»") }
+    }
+
     private func isWrong(_ v: Verdict) -> Bool { if case .wrong = v { return true }; return false }
 
     /// ⌘Z right after an automatic fix: the word goes back as typed, with its layout, and is remembered.
@@ -480,6 +498,7 @@ let undoBySwitchMargin: Float = 4.5
         select(p.origLayout)
         replace(from: p.start, with: p.orig + back, typeIn: p.origLayout, proxy)
         if !p.caps { exceptions.add(p.typed) }   // the word itself was right: «привет» is no exception
+        exceptions.add(p.typed); lessons.forget(p.typed)
         pending = nil; settled = true; runStart = items.count
         trace("⌘Z undo, remembered «\(p.typed)»")
         return true
@@ -539,7 +558,7 @@ let undoBySwitchMargin: Float = 4.5
             }
             if new == p.origLayout {
                 replace(from: p.start, with: p.orig + tail, typeIn: new, proxy)
-                if p.auto { exceptions.add(p.typed); trace("undo, remembered «\(p.typed)»") }
+                if p.auto { exceptions.add(p.typed); lessons.forget(p.typed); trace("undo, remembered «\(p.typed)»") }
                 pending = nil; settled = true
             } else {
                 let span = p.orig.map { var x = $0; if x.boundary == nil { x.layout = new }; return x }
@@ -621,6 +640,7 @@ struct Exceptions {
         return dir.appendingPathComponent("Exceptions.txt")
     }
     private(set) var words: Set<String> = []
+    private var learned: [String: String] = [:]   // «jr → ок» lines (learned.swift): typed to written
     private var stamp: Date?
 
     init() { reload() }
@@ -631,7 +651,19 @@ struct Exceptions {
         let attr = try? FileManager.default.attributesOfItem(atPath: Exceptions.file.path)
         stamp = attr?[.modificationDate] as? Date
         let text = (try? String(contentsOf: Exceptions.file, encoding: .utf8)) ?? ""
-        words = Set(text.split(separator: "\n").map { Exceptions.norm(String($0)) }.filter { !$0.isEmpty })
+        words = []; learned = [:]
+        for line in text.split(separator: "\n").map({ Exceptions.norm(String($0)) }) where !line.isEmpty {
+            if let l = Learned(line: line) { learned[l.typed] = l.written } else { words.insert(line) }
+        }
+    }
+
+    /// What a learned word is written as. Asked right after contains(), which has read the file again if it changed.
+    func written(_ typed: String) -> String? { learned[Learned.norm(typed)] }
+
+    /// Learned: it is no exception any more, and any other reading of it is forgotten.
+    mutating func learn(_ l: Learned) {
+        if Exceptions.unreadable { return }
+        save(list.filter { Learned(line: $0)?.typed != l.typed && Exceptions.norm($0) != l.typed } + [l.line])
     }
 
     mutating func contains(_ typed: String) -> Bool {
@@ -643,7 +675,8 @@ struct Exceptions {
     mutating func add(_ typed: String) {
         // A file that exists but can't be read is left alone: saving would replace the list with this one word.
         if FileManager.default.fileExists(atPath: Exceptions.file.path), (try? String(contentsOf: Exceptions.file, encoding: .utf8)) == nil { return }
-        var w = list; w.append(typed); save(w)
+        // A learned word taken back is an exception from then on, not both.
+        var w = list.filter { Learned(line: $0)?.typed != Exceptions.norm(typed) }; w.append(typed); save(w)
     }
 
     var list: [String] {

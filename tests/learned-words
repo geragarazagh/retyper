@@ -1,0 +1,52 @@
+#!/bin/bash
+# Tests learned words: Learned and Lessons (learned.swift), and Exceptions (core.swift), which keeps them, on a file of its
+# own in a temporary home. Needs no app and no permission; runs on Linux too.
+#   tests/learned-words
+set -eu
+cd "$(dirname "$0")/.."
+. tests/lib.sh
+cp learned.swift "$tmp/"
+{ echo 'import Foundation'; sed -n '/^struct Exceptions {/,/^}/p' core.swift; } > "$tmp/exceptions.swift"
+cat > "$tmp/main.swift" <<'SWIFT'
+import Foundation
+var fails = 0
+func check(_ name: String, _ ok: Bool) { print(ok ? "ok    \(name)" : "FAIL  \(name)"); if !ok { fails += 1 } }
+check("a line", Learned(line: "jr → ок")?.written == "ок" && Learned(line: "jr → ок")?.typed == "jr")
+check("a line typed by hand", Learned(line: "Jr->ОК")?.line == "jr → ок")
+check("an ordinary word is none", Learned(line: "yt") == nil)
+check("an arrow alone is none", Learned(line: "->") == nil)
+check("one letter is not learned", Learned(typed: "d", written: "в") == nil)
+check("nor a word with a comma", Learned(typed: "j,y", written: "обн") == nil)
+check("nor two words", Learned(typed: "jr jr", written: "ок ок") == nil)
+check("at a line's start", Learned.fits(after: nil, typedIn: .latin))
+check("after a word of the other script", Learned.fits(after: "привет,", typedIn: .latin))
+check("after a number", Learned.fits(after: "2022", typedIn: .latin))
+check("not after a word of its own script", !Learned.fits(after: "«it", typedIn: .latin))
+var l = Lessons(); let jr = Learned(line: "jr → ок")!, other = Learned(line: "jr → щк")!
+check("the first time teaches nothing", !l.add(jr))
+check("another reading does not count with it", !l.add(other))
+check("the second time teaches", l.add(jr))
+check("and it starts anew", !l.add(jr))
+l.forget("JR"); check("taken back: from nothing", !l.add(jr))
+
+let file = Exceptions.file
+guard file.path.hasPrefix(ProcessInfo.processInfo.environment["HOME"]!) else { print("not the temporary home: \(file.path)"); exit(2) }
+var e = Exceptions()
+e.add("yt"); e.add("jr"); check("two exceptions", e.contains("YT") && e.contains("jr"))
+e.learn(jr); check("learned: no exception any more", !e.contains("jr") && e.written("jr") == "ок" && e.contains("yt"))
+e.learn(other); check("a new reading takes the old one's place", e.list == ["yt", "jr → щк"])
+e.add("jr"); check("taken back: an exception, no longer learned", e.contains("jr") && e.written("jr") == nil && e.list == ["yt", "jr"])
+var f = Exceptions(); try! "yt\njr → ок\n".write(to: file, atomically: true, encoding: .utf8)
+check("the file edited elsewhere", !f.contains("jr") && f.written("Jr") == "ок")
+f.save([]); check("emptied: the file goes", !FileManager.default.fileExists(atPath: file.path) && f.written("jr") == nil)
+
+// On the real models: what the detector leaves alone at a line's start is what lessons are for; what it fixes is not.
+let d = Detector(layoutIDs: ["ABC", "Russian", "Ukrainian"], dataDir: URL(fileURLWithPath: "data"))
+func alone(_ s: String) -> Verdict { d.decide(d.layouts[0].keys(s), typed: 0, .init(lastCyrillic: 1)) }
+for s in ["ghbdtn", "cgfcb,j"] { if case .wrong = alone(s) { check("\(s) is fixed without a lesson", true) } else { check("\(s) is fixed without a lesson", false) } }
+for s in ["jr", "gt", "gj"] { if case .wrong = alone(s) { print("note  \(s): the detector fixes it") } else { print("note  \(s): left alone, a lesson helps") } }
+print("\(fails) failed"); exit(fails > 0 ? 1 : 0)
+SWIFT
+swiftc -O "$tmp"/*.swift -o "$tmp/t" 2>&1 | grep error: || true
+mkdir "$tmp/home"
+HOME="$tmp/home" CFFIXED_USER_HOME="$tmp/home" XDG_DATA_HOME="$tmp/home/.local/share" "$tmp/t"
