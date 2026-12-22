@@ -12,6 +12,9 @@ import Carbon.HIToolbox
     let core: Core
     let popup = NSPopUpButton(frame: .zero, pullsDown: false)
     let button = NSButton(title: "", target: nil, action: nil)
+    let caption = NSTextField(wrappingLabelWithString: "")
+    let help = NSButton(title: "", target: nil, action: nil)   // under the caption, only when something stops Retyper
+    private var helpURL = ""
     var asButton = false
     static let height: CGFloat = 72   // the window's row pitch (34), two lines of caption (ru, uk need both), air after it
     // macOS's pattern for the Globe key, «Press %@ Twice», with the key's own sign: Apple's full names («Press Either
@@ -31,10 +34,13 @@ import Carbon.HIToolbox
         view.addSubview(l)
         // From the window it must be clear that the system's own language key retypes the last word too
         // (the third way, besides a double tap and a shortcut). A caption under the row, as macOS puts under Dictation.
-        let cap = NSTextField(wrappingLabelWithString: KeyRow.languageKeyNote())
+        let cap = caption
         cap.font = .systemFont(ofSize: 11); cap.textColor = .secondaryLabelColor
         cap.frame = NSRect(x: M, y: 10, width: W - 2 * M, height: 28)
         view.addSubview(cap)
+        help.isBordered = false; help.font = .systemFont(ofSize: 11); help.setAccessibilityRole(.link)
+        help.target = self; help.action = #selector(openHelp); help.isHidden = true
+        view.addSubview(help)
         if asButton {
             button.frame = NSRect(x: W - M - 160, y: 41, width: 160, height: 28)
             button.bezelStyle = .rounded; button.setButtonType(.pushOnPushOff)
@@ -65,7 +71,29 @@ import Carbon.HIToolbox
         return L("The language key also retypes the last word.")
     }
 
+    /// The line under the pop-up: the language key's note, or what keeps Retyper from working at all and where that is set.
+    /// Without a word the window looked the same with the permission refused as with everything in order.
+    func note() {
+        let langs = Set(core.detector?.layouts.compactMap { $0.lang } ?? ["en", "ru"])
+        var link = ""
+        if !AXIsProcessTrusted() {
+            caption.stringValue = L("Nothing is fixed until macOS allows it:")
+            link = L("Open Accessibility Settings…"); helpURL = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        } else if langs.count < 2 {
+            caption.stringValue = L("English and a Russian or Ukrainian keyboard are needed:")
+            link = L("Open Keyboard Settings…"); helpURL = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
+        } else { caption.stringValue = KeyRow.languageKeyNote() }
+        help.isHidden = link.isEmpty
+        popup.isEnabled = AXIsProcessTrusted()   // the recording needs the same permission
+        guard !link.isEmpty else { return }
+        help.attributedTitle = NSAttributedString(string: link, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.linkColor])
+        help.sizeToFit(); help.frame.origin = NSPoint(x: 20, y: 9)
+    }
+
+    @objc func openHelp() { if let u = URL(string: helpURL) { NSWorkspace.shared.open(u) } }
+
     func refresh() {
+        note()
         let k = core.manualKey
         if asButton { button.title = k.key == -2 ? L("Off") : k.title; button.state = .off; return }
         popup.removeAllItems()

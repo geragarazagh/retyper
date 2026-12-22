@@ -55,7 +55,8 @@ private weak var tapCore: Core?
         window = AppWindow(name: Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Retyper",
                            github: Bundle.main.object(forInfoDictionaryKey: "GitHubURL") as? String ?? "https://github.com/geragarazagh",
                            extra: rows())
-        window?.onShow = { [weak self] in self?.askAccess() }
+        window?.onShow = { [weak self] in self?.askAccess(); self?.keyRow?.note() }
+        Access.shared.windowShown = { [weak self] in self?.window?.panel.isVisible == true }
         // A key being recorded swallows plain keys everywhere: recording ends with the window (and on an app switch).
         window?.onClose = { [weak self] in self?.core.stopRecording() }
         #if TRACE
@@ -78,7 +79,7 @@ private weak var tapCore: Core?
             return
         }
         #endif
-        core.load { [weak self] in self?.tryTap() }
+        core.load { [weak self] in self?.tryTap(); self?.keyRow?.note() }
 
         // Delivered at once: by default a background app gets distributed notifications coalesced, late or never
         // (measured on 26: a ⌥Space switch brought none in 1.5 s, a switch from the menu one after 0.56 s).
@@ -112,7 +113,7 @@ private weak var tapCore: Core?
         core.sourceChanged()
     }
 
-    @objc func sourcesChanged() { core.rebuild() }
+    @objc func sourcesChanged() { core.rebuild(); keyRow?.note() }
 
     // macOS's own question, which leads to Privacy & Security; asked again whenever the window is opened without the grant.
     func askAccess() {
@@ -123,7 +124,7 @@ private weak var tapCore: Core?
     private var looking = false
     func tryTap() {
         guard !tapOn, !looking else { return }
-        if AXIsProcessTrusted() && startTap(core) { tapOn = true; return }
+        if AXIsProcessTrusted() && startTap(core) { tapOn = true; keyRow?.note(); return }
         Access.shared.look()
         looking = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.looking = false; self?.tryTap() }
@@ -133,7 +134,7 @@ private weak var tapCore: Core?
         guard tapOn else { return }
         stopTap()
         tapOn = startTap(core)
-        if !tapOn { tryTap() }
+        if !tapOn { tryTap(); keyRow?.note() }
     }
 
     var keyRow: KeyRow?
