@@ -55,6 +55,16 @@ import AppKit
         return out
     }
 
+    /// A paste becomes tags, as AppKit itself would make them; what is no list of words (a line over 100 characters, over 500
+    /// words) is refused. An article pasted here by mistake was laid out as one tag again and again and stopped the app for
+    /// half a minute (found by imp, 2026-12-23). nil refuses; an empty list would hand the paste back to AppKit (measured on 27.2).
+    func tokenField(_ t: NSTokenField, readFrom pboard: NSPasteboard) -> [Any]? {
+        let lines = (pboard.string(forType: .string) ?? "").split(whereSeparator: \.isNewline).map(String.init)
+        let words = lines.allSatisfy({ $0.utf16.count <= 100 }) ? lines.flatMap(Exceptions.entries) : []
+        guard !words.isEmpty, words.count <= 500 else { NSSound.beep(); return nil }
+        return words
+    }
+
     func controlTextDidChange(_ n: Notification) { fitField(); edited() }
     func windowWillClose(_ n: Notification) {
         panel.makeFirstResponder(nil); edited()
