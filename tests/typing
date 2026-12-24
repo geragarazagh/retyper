@@ -127,7 +127,7 @@ let proxy = CGEventTapProxy(bitPattern: 1)!
     // The ordinary life of it.
     test("a word is fixed at its Space", "привет мир ", layout: RU) { type("ghbdtn vbh ") }
     test("at Return", "привет\n") { type("ghbdtn\n") }
-    test("a small letter before capitals", "тРНК дНТФ мРНК ", on: RU) { type("nHYR lYNA vHYR ") }
+    test("a small letter before capitals", "тРНК мтДНК мРНК ", on: RU) { type("nHYR vnLYR vHYR ") }
     test("right words stay", "hello world ") { type("hello world ") }
     test("a run is fixed back", "в 2022 году ") { type("d 2022 ujle ") }
     test("the language key right after a word", "привет") { type("ghbdtn"); lang(RU) }

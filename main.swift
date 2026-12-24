@@ -59,6 +59,10 @@ private weak var tapCore: Core?
         Access.shared.windowShown = { [weak self] in self?.window?.panel.isVisible == true }
         // A key being recorded swallows plain keys everywhere: recording ends with the window (and on an app switch).
         window?.onClose = { [weak self] in self?.core.stopRecording() }
+        // And when the keyboard leaves the window: a click into the app already in front changes no app.
+        NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window?.panel, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.core.stopRecording() }
+        }
         #if TRACE
         // --shot <file>: the window drawn off screen and written as a picture, then quit (pictures of every window
         // without anything on the screen). --exceptions picks that window.
