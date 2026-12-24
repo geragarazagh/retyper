@@ -14,18 +14,17 @@ import ServiceManagement
 func startInBackgroundIfAtLogin() {
     guard Array(CommandLine.arguments.dropFirst()) == ["--login"] else { return }   // exactly what the LaunchAgent passes: `retyper-cli fix --login` must not start the app instead
     let me = ProcessInfo.processInfo.processIdentifier
-    if !NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").contains(where: { $0.processIdentifier != me }) {
-        // At login macOS may still be too busy to open anything: asked again, since nobody would see that the app is missing.
-        for i in 0..<5 {
-            if i > 0 { sleep(2) }
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-            p.arguments = ["-g", Bundle.main.bundlePath, "--args", "--background"]
-            if (try? p.run()) != nil { p.waitUntilExit(); if p.terminationStatus == 0 { exit(0) } }
-        }
-        exit(1)
+    // At login macOS may still be too busy to open anything: asked again, since nobody would see that the app is missing.
+    for i in 0..<5 {
+        if i > 0 { sleep(2) }
+        // Opened meanwhile by somebody else: another `open` would only bring up its window.
+        if NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").contains(where: { $0.processIdentifier != me }) { exit(0) }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        p.arguments = ["-g", Bundle.main.bundlePath, "--args", "--background"]
+        if (try? p.run()) != nil { p.waitUntilExit(); if p.terminationStatus == 0 { exit(0) } }
     }
-    exit(0)
+    exit(1)
 }
 
 // A second copy (the binary run by its path, the app in another folder) would fix every word a second time: it has the running
