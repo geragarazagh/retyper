@@ -5,9 +5,9 @@
 //   newest GitHub release. Nothing about the Mac is sent. A newer version is shown in Sparkle's window
 //   and installed only when the person clicks Install Update; nothing is downloaded before that
 //   (SUAllowsAutomaticUpdates is off, so Sparkle doesn't offer to do it by itself either).
-// - The feed and the disk image are signed with an EdDSA key (SUPublicEDKey) and refused when a signature does not
-//   fit. The Developer ID is compared only when a new version carries another key (SUUpdateValidator, 2.10.1), so a stolen
-//   key is enough for a false update: it is guarded as such.
+// - The feed and the disk image are signed with an EdDSA key (SUPublicEDKey) and refused when a signature does not fit; an
+//   image also passes, so that a key can be changed, when the same Developer ID team signed it. A stolen key is enough for a
+//   false update: it is guarded as such.
 // - These apps have no Dock icon. Sparkle shows a found update in front only soon after launch or after
 //   the Mac sat idle; otherwise it waits behind other windows, so it is not lost there: opening the app
 //   (its window, or the menu for a menu bar app) brings it to the front.
