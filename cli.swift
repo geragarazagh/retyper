@@ -302,7 +302,8 @@ private func layoutKeys(_ word: String, in layout: Int, of d: Detector) -> [Key]
     case "fix", "exceptions", "status":
         break
     default:
-        if named || (cmd.hasPrefix("--") && !guiFlags.contains(cmd)) { rtFail(usage) }
+        // macOS passes the app only flags: a word is a mistyped command, also through the app's full path.
+        if named || !cmd.hasPrefix("-") || (cmd.hasPrefix("--") && !guiFlags.contains(cmd)) { rtFail(usage) }
         return false
     }
     if retyperAnswersForItself() {
