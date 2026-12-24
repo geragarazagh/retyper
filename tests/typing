@@ -177,6 +177,13 @@ let proxy = CGEventTapProxy(bitPattern: 1)!
     test("a learned word with a mark", "ок! ", exceptions: ["jr → ок"]) { type("jr! ") }
     test("retyped by hand twice: learned", "ок ок ок ") { type("jr"); opt2(); type(" "); Sim.layout = ABC; core.sourceChanged(); core.reset("t"); type("jr"); opt2(); type(" "); Sim.layout = ABC; core.sourceChanged(); core.reset("t"); type("jr ") }
     test("behind ssh nothing is learned", "ок ок jr ") { Sim.line = .busy; type("jr"); opt2(); type(" "); Sim.layout = ABC; core.sourceChanged(); core.reset("t"); type("jr"); opt2(); type(" "); Sim.layout = ABC; core.sourceChanged(); core.reset("t"); type("jr "); if !core.exceptions.list.isEmpty { Sim.text += "WRITTEN" } }
+    // Taken back after the language key, and where nothing is written down (2026-12-24).
+    test("⌘Z after a clear fix and the language key", "ghbdtn ", layout: ABC) { type("ghbdtn "); lang(ABC); cmd(kVK_ANSI_Z) }
+    test("the language key twice after a clear fix, then on", "привет hello ") { type("ghbdtn "); lang(ABC); lang(RU); lang(ABC); type("hello ") }
+    test("an address completed at its Space", "закон ", layout: RU) { Sim.completion = ".com"; type("pfrjy ") }
+    test("behind ssh a word taken back is not written", "ghbdtn ghbdtn ") { Sim.line = .busy; type("ghbdtn "); cmd(kVK_ANSI_Z); type("ghbdtn "); if !core.exceptions.list.isEmpty { Sim.text += "WRITTEN" } }
+    test("a shell with its start file is a prompt", "yes") { Sim.text = TTY.interactive(["--init-file", "/x/shellIntegration-bash.sh"]) && TTY.interactive(["-il"]) && !TTY.interactive(["-c", "x"]) && !TTY.interactive(["x.sh"]) && !TTY.interactive(["--login", "x.sh"]) ? "yes" : "no" }
+    test("one modifier is no Retype key", "yes") { let r = Int(d.layouts[abc].key(for: "r")!.code); Sim.text = ManualKey(key: r, mods: cmdKey).common && ManualKey(key: kVK_Space, mods: optionKey).common && !ManualKey(key: r, mods: controlKey | optionKey).common && !ManualKey(key: kVK_F5, mods: cmdKey).common ? "yes" : "no" }
     // Russian and Ukrainian.
     test("a Russian word with Ukrainian used last", "что делать ") { core.lastCyr = core.index(of: UK); type("xnj ltkfnm ") }
     test("and the language key after it only switches", "что hello ") { core.lastCyr = core.index(of: UK); type("xnj "); lang(ABC); type("hello ") }

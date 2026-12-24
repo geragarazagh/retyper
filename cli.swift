@@ -91,6 +91,10 @@ private func layoutKeys(_ word: String, in layout: Int, of d: Detector) -> [Key]
     let detector = Detector(layoutIDs: Core.enabledLayoutIDs(), dataDir: dataDir, options: opt, shared: models)
     guard !detector.layouts.isEmpty else { rtFail("No keyboard layouts found.") }
 
+    for l in [fromLang, toLang].compactMap({ $0 }) where !detector.layouts.contains(where: { $0.lang == l }) {
+        rtFail("No keyboard layout for \(l) is switched on in System Settings > Keyboard.")
+    }
+
     // Direct conversion when --from and --to are both specified.
     if let fl = fromLang, let tl = toLang {
         guard let fIdx = detector.layouts.firstIndex(where: { $0.lang == fl }),
@@ -148,6 +152,15 @@ private func layoutKeys(_ word: String, in layout: Int, of d: Detector) -> [Key]
         if exc.has(plain) || exc.has(detector.trimmed(ks, in: t)) { ctx.prevScreen = word; ctx.prevRun = []; wordIdxHistory = []; continue }   // «yt!» for «yt»
         if lastLayout != nil && lastLayout != t { ctx.prevRun = []; wordIdxHistory = [] }
         lastLayout = t
+
+        // «пРИВЕТ»: Caps Lock left on, as the app sees it (caps.swift). In a text it shows as the case of each letter turned over.
+        let turned = ks.map { k in Key(k.code, detector.layouts[t].read(k).contains(where: \.isLetter) ? !k.shift : k.shift, true) }
+        if let slip = detector.capsSlip(turned, typed: t, ctx) {
+            tokens[idx].text = detector.layouts[slip.target].read(slip.keys)
+            ctx.prevScreen = tokens[idx].text; ctx.prevRun = []; wordIdxHistory = []; lastLayout = slip.target
+            if detector.layouts[slip.target].script == .cyrillic { ctx.lastCyrillic = slip.target }
+            continue
+        }
 
         var verdict = detector.decide(ks, typed: t, ctx, cyrillicPair: false)
         // The app's own order (core.swift, boundary): Latin ↔ Cyrillic, Russian ↔ Ukrainian, then the words learned.
