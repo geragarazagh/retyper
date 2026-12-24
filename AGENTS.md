@@ -2,7 +2,7 @@
 
 Local macOS keyboard-layout fixer (no text leaves the Mac; `ghbdtn` → `привет`, `en`/`ru`/`uk`) in plain Swift + AppKit + Carbon TIS. No Xcode project; `./build` compiles directly with `swiftc`.
 
-A windowless edition with the same function, every setting a `retyper-cli` command and silent updates, is a separate repo (geragarazagh/retyper-cli, a copy of this source with window.swift, keyrow.swift and exceptions.swift cut out); a fix to core, detect, manual, cycle or tty goes into both.
+A windowless edition with the same function, every setting a `retyper-cli` command and silent updates, is a separate repo (geragarazagh/retyper-cli, a copy of this source with window.swift, keyrow.swift and exceptions.swift cut out); a fix to core, detect, manual, cycle, tty, caps, learned, access or remote goes into both.
 
 ## Architecture
 

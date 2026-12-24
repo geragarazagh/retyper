@@ -117,6 +117,7 @@ let proxy = CGEventTapProxy(bitPattern: 1)!
     func test(_ name: String, _ want: String, on: String = ABC, layout: String? = nil, exceptions: [String] = [], _ act: () -> Void) {
         Sim.text = ""; Sim.selected = 0; Sim.layout = on; Sim.onMenu = false; Sim.held = false; Sim.line = .none; Sim.repeats = true; Sim.completion = ""; Sim.fences = []
         core.exceptions.save(exceptions); core.lessons = Lessons()
+        core.remote = false   // whatever app is in front of this Mac
         core.reset("test"); core.cur = core.index(of: on); core.rebuild(); core.rewriteUntil = 0; core.capsOffUntil = 0; core.retypeQueued = nil; core.expectID = nil; Sim.told = false
         act(); n += 1
         let ok = Sim.text == want && (layout == nil || Sim.layout == layout)
@@ -126,6 +127,7 @@ let proxy = CGEventTapProxy(bitPattern: 1)!
     // The ordinary life of it.
     test("a word is fixed at its Space", "привет мир ", layout: RU) { type("ghbdtn vbh ") }
     test("at Return", "привет\n") { type("ghbdtn\n") }
+    test("a small letter before capitals", "тРНК дНТФ мРНК ", on: RU) { type("nHYR lYNA vHYR ") }
     test("right words stay", "hello world ") { type("hello world ") }
     test("a run is fixed back", "в 2022 году ") { type("d 2022 ujle ") }
     test("the language key right after a word", "привет") { type("ghbdtn"); lang(RU) }
@@ -196,6 +198,11 @@ let proxy = CGEventTapProxy(bitPattern: 1)!
     // Terminals.
     test("a busy line at Return", "ghbdtn\n") { Sim.line = .busy; type("ghbdtn\n") }
     test("a password prompt", "ghbdtn\n") { Sim.line = .password; type("ghbdtn\n") }
+    // Another computer's screen in front.
+    test("a remote desktop: silent", "ghbdtn ghbdtn", layout: ABC) { core.remote = true; type("ghbdtn ghbdtn"); opt2() }
+    test("a remote desktop: a key is recorded all the same", "yes") { core.remote = true; core.recording = { if $0 == .standard { Sim.text = "yes" } }; opt2(); core.recording = nil }
+    // An alert opened from a block of the main queue (Sparkle's) holds that queue until it is closed.
+    test("a click while such an alert is open", "ltkfnm ") { var done = false; DispatchQueue.main.async { MainActor.assumeIsolated { type("ltkfn"); click(menu: false); type("m "); done = true } }; while !done { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) } }
     // Caps Lock.
     test("Caps Lock left on", "Привет ", on: RU) { type("Ghbdtn", caps: true); key(kVK_Space, .maskAlphaShift) }
     test("⌘Z on it is no exception", "ПРИВЕТ Привет ", on: RU) { type("Ghbdtn", caps: true); key(kVK_Space, .maskAlphaShift); cmd(kVK_ANSI_Z); type("Ghbdtn "); if !core.exceptions.list.isEmpty { Sim.text += "EXCEPTION" } }
