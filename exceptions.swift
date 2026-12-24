@@ -80,8 +80,13 @@ import AppKit
     @objc func edited() {
         guard let list = field.objectValue as? [String] else { return }
         let now = Set(list.map(Exceptions.norm).filter { !$0.isEmpty })
-        let added = list.filter { !shown.contains(Exceptions.norm($0)) }, removed = shown.subtracting(now)
+        var added = list.filter { !shown.contains(Exceptions.norm($0)) }
+        let removed = shown.subtracting(now)
         if added.isEmpty && removed.isEmpty { return }
+        // «jr» and «jr → ок» replace each other in the file while both tags may stand here: with one gone the other holds again.
+        func typed(_ s: String) -> String { Learned(line: Exceptions.norm(s))?.typed ?? Exceptions.norm(s) }
+        let freed = Set(removed.map(typed))
+        added += list.filter { freed.contains(typed($0)) && !added.contains($0) }
         let file = exceptions.list.filter { !removed.contains(Exceptions.norm($0)) }
         if !exceptions.save(file + added) { NSSound.beep(); shown = []; load(); return }   // not written: shown as it is
         shown = now
