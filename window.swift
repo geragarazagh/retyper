@@ -15,11 +15,15 @@ func startInBackgroundIfAtLogin() {
     guard Array(CommandLine.arguments.dropFirst()) == ["--login"] else { return }   // exactly what the LaunchAgent passes: `retyper-cli fix --login` must not start the app instead
     let me = ProcessInfo.processInfo.processIdentifier
     if !NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").contains(where: { $0.processIdentifier != me }) {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        p.arguments = ["-g", Bundle.main.bundlePath, "--args", "--background"]
-        try? p.run()
-        p.waitUntilExit()
+        // At login macOS may still be too busy to open anything: asked again, since nobody would see that the app is missing.
+        for i in 0..<5 {
+            if i > 0 { sleep(2) }
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            p.arguments = ["-g", Bundle.main.bundlePath, "--args", "--background"]
+            if (try? p.run()) != nil { p.waitUntilExit(); if p.terminationStatus == 0 { exit(0) } }
+        }
+        exit(1)
     }
     exit(0)
 }

@@ -67,7 +67,7 @@ private func layoutKeys(_ word: String, in layout: Int, of d: Detector) -> [Key]
             toLang = args[i + 1]; i += 2
         case "--":   // what follows is text, whatever it looks like
             textParts += args[(i + 1)...]; i = args.count; literal = true
-        case let a where a.hasPrefix("--") && a.dropFirst(2).allSatisfy({ $0.isLetter }):
+        case let a where a.hasPrefix("--") && a.dropFirst(2).first?.isLetter == true:
             rtFail("Unknown flag \(a) (put -- before a text that begins with it).\n\(usage)")
         default:
             textParts.append(args[i]); i += 1
@@ -123,7 +123,7 @@ private func layoutKeys(_ word: String, in layout: Int, of d: Detector) -> [Key]
     var lastLayout: Int? = nil
     for idx in tokens.indices {
         if tokens[idx].isSpace {
-            if tokens[idx].text.contains("\n") { ctx.prevRun = []; wordIdxHistory = []; lastLayout = nil }
+            if tokens[idx].text.contains(where: { $0.isNewline || $0 == "\t" }) { ctx.prevRun = []; wordIdxHistory = []; lastLayout = nil }
             continue
         }
         let word = tokens[idx].text

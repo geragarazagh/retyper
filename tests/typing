@@ -6,7 +6,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-cp detect.swift cycle.swift caps.swift learned.swift tty.swift "$tmp/"
+cp remote.swift detect.swift cycle.swift caps.swift learned.swift tty.swift "$tmp/"
 python3 -I - "$tmp" <<'PY'
 import re, sys
 out = sys.argv[1]
@@ -28,7 +28,7 @@ c = sub(c, 'modifiersHeld(', 'Sim.held')
 c = sub(c, 'line(', 'Sim.line')
 c = sub(c, 'commandKey(', '["z": kVK_ANSI_Z, "c": kVK_ANSI_C, "v": kVK_ANSI_V][letter] ?? 0')
 c = sub(c, 'isLanguageKey(', 'code == kVK_Space')
-c = c.replace('TISSelectInputSource(src)', '{ Sim.layout = id; Sim.told = true }()').replace('IsSecureEventInputEnabled()', 'false').replace('TTY.state(of: frontPid)', 'Sim.line')
+c = c.replace('AXIsProcessTrusted()', 'true').replace('TISSelectInputSource(src)', '{ Sim.layout = id; Sim.told = true }()').replace('IsSecureEventInputEnabled()', 'false').replace('TTY.state(of: frontPid)', 'Sim.line')
 m = sub(m, 'selection(', 'Sim.selection()')
 m = sub(m, 'setSelection(', 'false')
 m = sub(m, 'askTree(', '')
@@ -184,6 +184,11 @@ let proxy = CGEventTapProxy(bitPattern: 1)!
     test("behind ssh a word taken back is not written", "ghbdtn ghbdtn ") { Sim.line = .busy; type("ghbdtn "); cmd(kVK_ANSI_Z); type("ghbdtn "); if !core.exceptions.list.isEmpty { Sim.text += "WRITTEN" } }
     test("a shell with its start file is a prompt", "yes") { Sim.text = TTY.interactive(["--init-file", "/x/shellIntegration-bash.sh"]) && TTY.interactive(["-il"]) && !TTY.interactive(["-c", "x"]) && !TTY.interactive(["x.sh"]) && !TTY.interactive(["--login", "x.sh"]) ? "yes" : "no" }
     test("one modifier is no Retype key", "yes") { let r = Int(d.layouts[abc].key(for: "r")!.code); Sim.text = ManualKey(key: r, mods: cmdKey).common && ManualKey(key: kVK_Space, mods: optionKey).common && !ManualKey(key: r, mods: controlKey | optionKey).common && !ManualKey(key: kVK_F5, mods: cmdKey).common ? "yes" : "no" }
+    // Edits asked for outside the tap wait behind the keys already there (2026-12-24).
+    test("the language key, typed on at once", "приветпр", layout: RU) { type("ghbdtn"); mod(kVK_Function, .maskSecondaryFn); mod(kVK_Function, []); Sim.layout = RU; core.sourceChanged(); type("gh", wait: false); drain() }
+    test("a selection and the language key", "привет", layout: RU) { type("ghbdtn"); click(menu: false); Sim.selected = 6; globe(RU); drain() }
+    test("a word over 80 letters is left", String(repeating: "ghbdtn", count: 15) + " ") { type(String(repeating: "ghbdtn", count: 15) + " ") }
+    test("the Retype key after a long line, typed on", String(repeating: "hello ", count: 14) + "приветпр") { type(String(repeating: "hello ", count: 14) + "ghbdtn"); opt2(wait: false); type("gh", wait: false); drain() }
     // Russian and Ukrainian.
     test("a Russian word with Ukrainian used last", "что делать ") { core.lastCyr = core.index(of: UK); type("xnj ltkfnm ") }
     test("and the language key after it only switches", "что hello ") { core.lastCyr = core.index(of: UK); type("xnj "); lang(ABC); type("hello ") }
